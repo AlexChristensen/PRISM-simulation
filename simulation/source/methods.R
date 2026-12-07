@@ -27,8 +27,31 @@ polychoric <- function(data, empty.method = "zero", empty.value = "point_five")
 polychoric <- cmpfun(polychoric)
 
 # Parallel Analysis
-parallel_analysis <- function(data, corr, n.iter = 20, quant = 0.95)
+#
+# PAF eigenvalues follow psych::fa.parallel (default SMC = FALSE, resampled
+# data): the observed eigenvalues come from fa(R, nfactors, rotate = "none",
+# fm) (psych's default SMC starting values) and the shuffled eigenvalues from
+# fa(C, nfactors, fm, SMC = FALSE), i.e., the eigenvalues of the *fitted*
+# (iterated-communality) factor solution
+parallel_analysis <- function(data, corr, n.iter = 100)
 {
+
+  # PAF eigenvalues from a correlation matrix
+  # (`observed` matches psych: SMC starting values for observed, none for shuffled)
+  paf_eigenvalues <- function(R, observed)
+  {
+
+    # Same as psych::fa.parallel
+    return(
+      EGAnet:::silent_call(
+        psych::fa(
+          r = R, nfactors = 1, rotate = "none", fm = "minres",
+          SMC = observed, warnings = FALSE
+        )$values
+      )
+    )
+
+  }
 
   # Set up correlation function
   corr_FUN <- switch(
@@ -71,11 +94,8 @@ parallel_analysis <- function(data, corr, n.iter = 20, quant = 0.95)
   # Obtain PCA empirical eigenvalues
   PCA_empirical <- eigen(R_empirical, symmetric = TRUE, only.values = TRUE)$values
 
-  # Compute SMC
-  diag(R_empirical) <- psych::smc(R_empirical)
-
   # Obtain PAF empirical eigenvalues
-  PAF_empirical <- eigen(R_empirical, symmetric = TRUE, only.values = TRUE)$values
+  PAF_empirical <- paf_eigenvalues(R_empirical, observed = TRUE)
 
   # Collect empirical resamples
   resampled <- lapply(seq_len(n.iter), function(i){
@@ -89,13 +109,10 @@ parallel_analysis <- function(data, corr, n.iter = 20, quant = 0.95)
     # Obtain PCA shuffled eigenvalues
     PCA_shuffled <- eigen(R_shuffled, symmetric = TRUE, only.values = TRUE)$values
 
-    # Compute SMC
-    diag(R_shuffled) <- psych::smc(R_shuffled)
-
     # Return eigenvalues
     return(list(
       pca = PCA_shuffled,
-      paf = eigen(R_shuffled, symmetric = TRUE, only.values = TRUE)$values
+      paf = paf_eigenvalues(R_shuffled, observed = FALSE)
     ))
 
   })
@@ -710,6 +727,18 @@ obtain_methods <- function(simulated)
     gcFirst = FALSE
   )
 
+  # Estimate lower order for EKC
+  time_list$ekc_time <- system.time(
+    ekc_lower <- EKC(R, N),
+    gcFirst = FALSE
+  )
+
+  # Estimate loadings for EKC
+  time_list$ekc_loadings_time <- system.time(
+    ekc_loadings <- efa(R, ekc_lower, corr = "polychoric", n.obs = N)$loadings,
+    gcFirst = FALSE
+  )
+
   # Set maximum dimensions
   k_max <- 2 * simulated$parameters$lower$factors
 
@@ -755,6 +784,7 @@ obtain_methods <- function(simulated)
           prism = prism_result$loadings$lower,
           pca = pca_higher$loadings$lower,
           paf = paf_higher$loadings$lower,
+          ekc = ekc_loadings,
           map = map_loadings,
           vss1 = vss1_loadings,
           vss2 = vss2_loadings,
@@ -765,6 +795,7 @@ obtain_methods <- function(simulated)
           prism = prism_result$loadings$higher,
           pca = pca_higher$loadings$higher,
           paf = paf_higher$loadings$higher,
+          ekc = NA,
           map = NA,
           vss1 = NA,
           vss2 = NA,
@@ -777,6 +808,7 @@ obtain_methods <- function(simulated)
           prism = prism_result$dimensions$lower,
           pca = pa_lower[["pca"]],
           paf = pa_lower[["paf"]],
+          ekc = ekc_lower,
           map = map_vss_lower[["map"]],
           vss1 = map_vss_lower[["vss1"]],
           vss2 = map_vss_lower[["vss2"]],
@@ -787,6 +819,7 @@ obtain_methods <- function(simulated)
           prism = prism_result$dimensions$higher,
           pca = pca_higher$dimensions$higher,
           paf = paf_higher$dimensions$higher,
+          ekc = NA,
           map = NA,
           vss1 = NA,
           vss2 = NA,
