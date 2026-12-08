@@ -28,11 +28,15 @@ polychoric <- cmpfun(polychoric)
 
 # Parallel Analysis
 #
-# PAF eigenvalues follow psych::fa.parallel (default SMC = FALSE, resampled
-# data): the observed eigenvalues come from fa(R, nfactors, rotate = "none",
-# fm) (psych's default SMC starting values) and the shuffled eigenvalues from
-# fa(C, nfactors, fm, SMC = FALSE), i.e., the eigenvalues of the *fitted*
-# (iterated-communality) factor solution
+# PAF eigenvalues follow psych::fa.parallel(fm = "pa", fa = "fa", SMC = FALSE):
+# the observed eigenvalues come from fa(R, nfactors = 1, rotate = "none",
+# fm = "pa") (psych's default SMC starting values) and the shuffled eigenvalues
+# from fa(C, nfactors = 1, fm = "pa", SMC = FALSE), i.e., the eigenvalues of the
+# *fitted* (iterated-communality) principal axis solution. Note psych's own
+# default is fm = "minres", so "pa" must be requested explicitly.
+# Differences from fa.parallel: shuffling (permutation vs. resampling with
+# replacement) and the criterion (mean of the null eigenvalues vs. the 95th
+# percentile)
 parallel_analysis <- function(data, corr, n.iter = 100)
 {
 
@@ -45,7 +49,7 @@ parallel_analysis <- function(data, corr, n.iter = 100)
     return(
       EGAnet:::silent_call(
         psych::fa(
-          r = R, nfactors = 1, rotate = "none", fm = "minres",
+          r = R, nfactors = 1, rotate = "none", fm = "pa",
           SMC = observed, warnings = FALSE
         )$values
       )
@@ -729,7 +733,7 @@ obtain_methods <- function(simulated)
 
   # Estimate lower order for EKC
   time_list$ekc_time <- system.time(
-    ekc_lower <- EKC(R, N),
+    ekc_lower <- EKC(R, N)$dimensions,
     gcFirst = FALSE
   )
 
