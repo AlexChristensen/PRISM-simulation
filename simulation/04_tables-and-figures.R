@@ -82,37 +82,97 @@ LABELS <- c(
 #### Table 1: Overall First Order Results ----
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
 
+# Monte Carlo standard error of a mean (or proportion):
+# SD of the replications / sqrt(number of replications)
+mcse <- function(x){
+  x <- x[!is.na(x)]
+  return(sd(x) / sqrt(length(x)))
+}
+
 # Break down by method and correlation
 full_results <- results %>%
   group_by(METHOD, Overlap, Error, SKEW) %>%
   summarize(
+    reps = n(),
     lower_correct_mean = mean(LOWER_CORRECT, na.rm = TRUE),
+    lower_correct_mcse = mcse(LOWER_CORRECT),
     lower_ari_mean = mean(lower_ari, na.rm = TRUE),
+    lower_ari_mcse = mcse(lower_ari),
     lower_mbe_mean = mean(LOWER_MBE, na.rm = TRUE),
-    lower_mae_mean = mean(abs(lower_dimensions - (LowF * HighF)))
+    lower_mbe_mcse = mcse(LOWER_MBE),
+    lower_mae_mean = mean(abs(lower_dimensions - (LowF * HighF))),
+    lower_mae_mcse = mcse(abs(lower_dimensions - (LowF * HighF)))
   ) %>% as.data.frame() %>% print(digits = 3)
+
+# Range of Monte Carlo standard errors across the full design
+# (10 design factors = 6,400 conditions; 100 replications per method per condition)
+design_factors <- c("LowV", "LowF", "LowL", "HighL", "HighF", "HighC", "N", "SKEW", "Overlap", "Error")
+
+## One MCSE per method x condition
+design_mcse <- results %>%
+  group_by(across(all_of(c("METHOD", design_factors)))) %>%
+  summarize(
+    reps = n(),
+    lower_correct_mcse = mcse(LOWER_CORRECT),
+    lower_ari_mcse = mcse(lower_ari),
+    lower_mbe_mcse = mcse(LOWER_MBE),
+    lower_mae_mcse = mcse(abs(lower_dimensions - (LowF * HighF))),
+    .groups = "drop"
+  ) %>% as.data.frame()
+
+mcse_columns <- grep("_mcse$", colnames(design_mcse), value = TRUE)
+design_mcse_long <- design_mcse %>%
+  pivot_longer(all_of(mcse_columns), names_to = "metric", values_to = "mcse")
+
+## By method (range across the 6,400 conditions)
+mcse_range_method <- design_mcse_long %>%
+  group_by(METHOD, metric) %>%
+  summarize(min = min(mcse), max = max(mcse), .groups = "drop") %>%
+  as.data.frame(); print(mcse_range_method, digits = 3)
+
+## By condition (range across methods; one row per condition x metric)
+mcse_range_condition <- design_mcse_long %>%
+  group_by(across(all_of(c(design_factors, "metric")))) %>%
+  summarize(min = min(mcse), max = max(mcse), .groups = "drop") %>%
+  as.data.frame()
+
+## Summary of the by-condition ranges
+mcse_range_condition %>%
+  group_by(metric) %>%
+  summarize(min = min(min), max = max(max), .groups = "drop") %>%
+  as.data.frame() %>% print(digits = 3)
 
 # Results for underfactoring and overfactoring
 results %>%
   group_by(METHOD) %>%
   summarize(
+    reps = n(),
     prop_under = mean(LOWER_MBE < 0),
+    prop_under_mcse = mcse(LOWER_MBE < 0),
     prop_over = mean(LOWER_MBE > 0),
-    prop_correct = mean(LOWER_MBE == 0)
+    prop_over_mcse = mcse(LOWER_MBE > 0),
+    prop_correct = mean(LOWER_MBE == 0),
+    prop_correct_mcse = mcse(LOWER_MBE == 0)
   ) %>% as.data.frame() %>% print(digits = 3)
 
 # Check on max range
 max_results <- results[max_range,] %>%
   group_by(METHOD, Overlap, Error, SKEW) %>%
   summarize(
+    reps = n(),
     lower_correct_mean = mean(LOWER_CORRECT, na.rm = TRUE),
+    lower_correct_mcse = mcse(LOWER_CORRECT),
     lower_ari_mean = mean(lower_ari, na.rm = TRUE),
+    lower_ari_mcse = mcse(lower_ari),
     lower_mbe_mean = mean(LOWER_MBE, na.rm = TRUE),
-    lower_mae_mean = mean(abs(lower_dimensions - (LowF * HighF)))
+    lower_mbe_mcse = mcse(LOWER_MBE),
+    lower_mae_mean = mean(abs(lower_dimensions - (LowF * HighF))),
+    lower_mae_mcse = mcse(abs(lower_dimensions - (LowF * HighF)))
   ) %>% as.data.frame()
 
-# Compare differences
-full_results[full_results$METHOD == "max",-c(1:4)] - max_results[max_results$METHOD == "max",-c(1:4)]
+# Compare differences (means only; differences in MCSEs are not meaningful)
+mean_columns <- grep("_mean$", colnames(full_results))
+full_results[full_results$METHOD == "max", mean_columns] - max_results[max_results$METHOD == "max", mean_columns]
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
 #### Figure 3: Effect of Factors and Sample Size ----
