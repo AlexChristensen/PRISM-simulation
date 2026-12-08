@@ -12,42 +12,29 @@ library(ggplot2); library(ggpubr); library(tidyverse)
 load("./results.RData")
 
 # Check max loading correct depth to search
-## Set range to search
-search_methods <- results[!(results$METHOD %in% c("prism", "lower_louvain", "max")),]
-search_length <- dim(search_methods)[1]
-start_sequence <- seq(1, search_length, 5)
-end_sequence <- seq(5, search_length, 5)
+## The search range is set by the lower order dimensions from the parallel
+## analysis variants (PApca, PApaf-psych, PApaf-SMC), MAP, VSS1, and VSS2
+## (lower order dimensions do not depend on the factor score type)
+search_ids <- c(
+  "pca_thurstone", "paf_psych_thurstone", "paf_smc_thurstone",
+  "map", "vss1", "vss2"
+)
+search_methods <- results[results$METHOD %in% search_ids,]
 
-## Set number of lower order factors
-lower_order <- search_methods$LowF * search_methods$HighF
-
-## Update lower order
-lower_order <- lower_order[start_sequence]
-
-## Initialize low end and high end
-high_end <- low_end <- numeric(length(start_sequence))
-
-# Total variables
-total_variables <- search_methods$LowV * search_methods$LowF * search_methods$HighF
-
-## Update total variables
-total_variables <- total_variables[start_sequence]
-
-## Populate low end and high end
-for(i in seq_along(start_sequence)){
-
-  ## Set values
-  low_end[i] <- max(
-    1, min(search_methods$lower_dimensions[start_sequence[i]:end_sequence[i]]) - 2
+## Obtain range per sample
+search_range <- search_methods %>%
+  group_by(number, N, Error, Overlap, SKEW, Replicate) %>%
+  summarize(
+    lower_order = first(LowF * HighF),
+    total_variables = first(LowV * LowF * HighF),
+    low_end = max(1, min(lower_dimensions) - 2),
+    high_end = min(first(LowV * LowF * HighF), max(lower_dimensions) + 2),
+    .groups = "drop"
   )
-  high_end[i] <- min(
-    total_variables[i], max(search_methods$lower_dimensions[start_sequence[i]:end_sequence[i]]) + 2
-  )
-
-}
 
 # Check for truth in range
-max_range <- (lower_order <= high_end) & (lower_order >= low_end)
+max_range <- (search_range$lower_order <= search_range$high_end) &
+  (search_range$lower_order >= search_range$low_end)
 mean(max_range)
 
 #%%%%%%%%%%%%%%%%%%%%#
@@ -105,7 +92,7 @@ full_results <- results %>%
   ) %>% as.data.frame() %>% print(digits = 3)
 
 # Range of Monte Carlo standard errors across the full design
-# (10 design factors = 6,400 conditions; 100 replications per method per condition)
+# (10 design factors = 6,400 conditions; 200 replications per method per condition)
 design_factors <- c("LowV", "LowF", "LowL", "HighL", "HighF", "HighC", "N", "SKEW", "Overlap", "Error")
 
 ## One MCSE per method x condition

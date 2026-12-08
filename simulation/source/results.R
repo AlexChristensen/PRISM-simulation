@@ -3,14 +3,17 @@
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
 
 # Metrics
-# Dimensions -- accuracy, mean bias error, ARI (with overlap)
-# Loading recovery -- congruence (cosine)
-# Factor correlations -- mean absolute error
+# - Dimensions: accuracy, mean bias error, Omega index (with overlap)
+# - Loading recovery: congruence (cosine)
+# - Factor correlations: mean absolute error
 
 # Load packages
 library(igraph); library(compiler)
 
-# Obtain memberships
+# Obtain memberships ----
+# Primary memberships (and secondary memberships when there is overlap)
+# from the largest absolute loadings
+# Updated 15.09.2026
 obtain_memberships <- function(loadings, true_membership, overlap)
 {
 
@@ -32,10 +35,12 @@ obtain_memberships <- function(loadings, true_membership, overlap)
 # Compile
 obtain_memberships <- cmpfun(obtain_memberships)
 
-# Obtain omega index
+# Omega index ----
 # Collins, L. M., & Dent, C. W. (1988).
-# Omega: A general formulation  of the rand index of cluster recovery suitable for non-disjoint solutions.
-# Multivariate Behavioral Research, 23(2), 231–242.
+# Omega: A general formulation of the Rand index of cluster recovery suitable
+# for non-disjoint solutions.
+# Multivariate Behavioral Research, 23(2), 231-242.
+# Updated 15.09.2026
 omega_index <- function(membership, true_membership)
 {
 
@@ -80,7 +85,9 @@ omega_index <- function(membership, true_membership)
 # Compile
 omega_index <- cmpfun(omega_index)
 
-# Return dimensions
+# Return dimensions ----
+# Number of unique dimensions (zero when all are missing)
+# Updated 15.09.2026
 return_dimensions <- function(dimensions)
 {
 
@@ -94,7 +101,10 @@ return_dimensions <- function(dimensions)
 # Compile
 return_dimensions <- cmpfun(return_dimensions)
 
-# Obtain higher memberships
+# Obtain higher memberships ----
+# Second order memberships from the lower order memberships and the second
+# order loadings (missing when there are no second order loadings)
+# Updated 15.09.2026
 higher_memberships <- function(lower_memberships, higher_loadings, higher_true)
 {
 
@@ -110,19 +120,32 @@ higher_memberships <- function(lower_memberships, higher_loadings, higher_true)
 # Compile
 higher_memberships <- cmpfun(higher_memberships)
 
-# Get single result
+# Get single result ----
+# Results for one method: lower and higher order dimensions, Omega index
+# (`lower_ari` and `higher_ari`), and `higher_status`, a character describing
+# the higher order outcome (see `efa_custom`; the network methods use
+# `no_lower_order`, `unidimensional_lower`, `higher_ega_no_dimensions`,
+# `higher_equals_lower_dimensions`, and `estimated`; methods without a higher
+# order are `not_applicable`). If a higher order was reported but its
+# memberships cannot be obtained, the status is `higher_memberships_missing`
+# Updated 08.12.2026
 get_single_result <- function(method, methods, lower_true, higher_true, simulated)
 {
+
+  # Set status from method
+  higher_status <- methods$status$higher[[method]]
 
   # Check for loadings
   if(all(is.na(methods$loadings$lower[[method]]))){
 
     # Return dimensions
-    return(c(
-        lower_dimensions = methods$dimensions$lower[[method]],
-        lower_ari = NA,
-        higher_dimensions = NA,
-        higher_ari = NA
+    return(data.frame(
+      lower_dimensions = methods$dimensions$lower[[method]],
+      lower_ari = NA_real_,
+      higher_dimensions = NA_real_,
+      higher_ari = NA_real_,
+      higher_status = higher_status,
+      stringsAsFactors = FALSE
     ))
 
   }
@@ -161,6 +184,11 @@ get_single_result <- function(method, methods, lower_true, higher_true, simulate
         higher_dimensions <- NA
         higher_ari <- NA
 
+        # Higher order was reported but could not be carried through
+        if(higher_status %in% c("estimated", "higher_equals_lower_dimensions")){
+          higher_status <- "higher_memberships_missing"
+        }
+
       }else{
 
         # Obtain ARI
@@ -188,19 +216,25 @@ get_single_result <- function(method, methods, lower_true, higher_true, simulate
   }
 
   # Return results
-  return(c(
+  return(data.frame(
     lower_dimensions = lower_dimensions,
     lower_ari = lower_ari,
     higher_dimensions = higher_dimensions,
-    higher_ari = higher_ari
+    higher_ari = higher_ari,
+    higher_status = higher_status,
+    stringsAsFactors = FALSE
   ))
 
 }
 
-# Compile function
+# Compile
 get_single_result <- cmpfun(get_single_result)
 
-# Obtain results
+# Obtain results ----
+# One row per method with its lower and higher order results; `PA` and
+# `SCORES` demarcate the parallel analysis variant and factor score type of
+# the parallel analysis methods (`NA` for all other methods)
+# Updated 08.12.2026
 get_results <- function(simulated)
 {
 
@@ -223,8 +257,12 @@ get_results <- function(simulated)
     )
   ))
 
-  ## Add method
+  ## Add method (PA and SCORES demarcate the parallel analysis variant and
+  ## factor score type of each PA method; NA for all other methods)
   results$METHOD <- METHODS
+  match_PA <- match(METHODS, PA_SCORE_METHODS$METHOD)
+  results$PA <- PA_SCORE_METHODS$PA[match_PA]
+  results$SCORES <- PA_SCORE_METHODS$SCORES[match_PA]
   attr(results, "timing") <- methods$timing
 
   # Return result

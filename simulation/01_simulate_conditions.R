@@ -42,6 +42,9 @@ conditions <- conditions[
   !((conditions$HighF == 1) & (conditions$HighC %in% c(0.30, 0.50))),
 ]
 
+# Number of replicates per condition
+n_replicates <- 200
+
 # Number of conditions
 n_conditions <- nrow(conditions)
 n_digits <- latentFactoR:::digits(n_conditions) - 1
@@ -60,7 +63,7 @@ for(i in seq_len(n_conditions)){
 
   # Generate replicate results
   replicate <- mclapply(
-    seq_len(100), function(j){
+    seq_len(n_replicates), function(j){
 
       # Regenerate with error
       data_condition <- list()

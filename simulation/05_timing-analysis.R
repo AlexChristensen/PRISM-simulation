@@ -41,7 +41,7 @@ save(timing_df, file = "timing_df.RData")
 # Make longer
 timing_long <- timing_df %>%
   pivot_longer(
-    cols = colnames(timing_df)[-c(14:15)],
+    cols = ends_with("_time"),
     names_to = "method",
     values_to = "seconds"
   )

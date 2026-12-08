@@ -70,8 +70,8 @@ for(n in N){
       number = latentFactoR:::format_integer(i, n_digits), condition
     )
 
-    # Create condition list to attach
-    condition_df <- do.call(rbind.data.frame, lapply(seq_len(8), function(x){condition}))
+    # Condition row to attach (replicated once per method in `obtain_results`)
+    condition_df <- condition
 
     # Load replicates
     load(paste0("./conditions/", FILES[i]))

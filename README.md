@@ -145,11 +145,11 @@ PRISM-simulation/
     ├── 00_simulate_error.R             # Preliminary study: for target CFI 0.95–0.99, add population error to
     │                                   #   each condition and check the structure stays recoverable
     │                                   #   (this is how CFI = 0.97 was chosen)
-    ├── 01_simulate_conditions.R        # Generate 100 population-model replicates per structural condition
+    ├── 01_simulate_conditions.R        # Generate 200 population-model replicates per structural condition
     │                                   #   (no overlap / overlap × no error / error)
     ├── 02_data_generation.R            # Draw 5-point ordinal samples from each population model at every N,
     │                                   #   for both moderate and extreme skew
-    ├── 03_simulation.R                 # Apply all 8 methods to every sample; save results and timing
+    ├── 03_simulation.R                 # Apply all methods (incl. 9 parallel analysis × factor score combinations) to every sample; save results and timing
     ├── 04_tables-and-figures.R         # Table 1 and Figures 3–6; also checks the max-loading search range
     ├── 05_timing-analysis.R            # Collate per-run computation times into timing_df.RData
     ├── PRISM_talk.R                    # Computes item skew of the generated extreme-skew data → skew_df.RData
@@ -161,9 +161,16 @@ PRISM-simulation/
     │   ├── generate_no_error.R         #   Earlier version of the generator (no population error, 0.30–0.50
     │   │                               #   cross-loadings); not sourced by any current script
     │   ├── generate_data.R             #   Used by 02: multivariate normal draws, then 5-category skew
-    │   ├── methods.R                   #   Used by 00, 01, 03: polychoric correlations, parallel analysis
-    │   │                               #   (PAF/PCA), MAP, VSS1/2, max loading, EFA, network loadings,
-    │   │                               #   lower order Louvain, and PRISM (wraps EGAnet::community.prism)
+    │   ├── methods.R                   #   Used by 00, 01, 03: index that sources the sub-scripts in methods/
+    │   ├── methods/                    #   Method sub-scripts (sourced in numeric order by methods.R)
+    │   │   ├── 01_polychoric.R         #     Polychoric correlations (with smoothing); loads packages
+    │   │   ├── 02_parallel_analysis.R  #     PApca, PApaf (psych), PApaf (SMC diagonal); PA × score registry
+    │   │   ├── 03_map_vss.R            #     MAP, VSS1, VSS2
+    │   │   ├── 04_efa.R                #     EFA (ULS/ML + geomin) and factor scores (Bartlett, Ten Berge, Thurstone)
+    │   │   ├── 05_max_loading.R        #     Maximum loading (bass-ackwards)
+    │   │   ├── 06_efa_custom.R         #     Hierarchical EFA: lower order PA, higher order PA on factor scores
+    │   │   ├── 07_network_methods.R    #     Lower order Louvain and PRISM (wraps EGAnet::community.prism)
+    │   │   └── 08_obtain_methods.R     #     Run all methods on one sample
     │   ├── obtain_results.R            #   Used by 03: run and time all methods on one sample
     │   └── results.R                   #   Used by 00, 01, 03: membership assignment, Omega index,
     │                                   #   per-method first and second order dimensions
@@ -190,7 +197,10 @@ Directories created when running the pipeline (git-ignored, so not in the reposi
 
 **Notes on specific files**
 
-- `results.RData` columns: `number` (structural condition, 1–160), `LowV`, `LowF`, `LowL`, `HighF`, `HighL`, `HighC`, `N`, `Error`, `Overlap`, `SKEW`, `Replicate`, `METHOD` (`prism`, `lower_louvain`, `pca`, `paf`, `map`, `vss1`, `vss2`, `max`), estimated `lower_dimensions` / `higher_dimensions`, and structure recovery plus accuracy and bias flags (`LOWER_CORRECT`, `LOWER_MBE`, `HIGHER_CORRECT`, `HIGHER_MBE`). The columns named `lower_ari` / `higher_ari` hold the **Omega index**, which equals the adjusted Rand index when no dimensions overlap.
+- `results.RData` columns: `number` (structural condition, 1–160), `LowV`, `LowF`, `LowL`, `HighF`, `HighL`, `HighC`, `N`, `Error`, `Overlap`, `SKEW`, `Replicate`, `METHOD`, `PA`, `SCORES`, and `higher_status` (see below), estimated `lower_dimensions` / `higher_dimensions`, and structure recovery plus accuracy and bias flags (`LOWER_CORRECT`, `LOWER_MBE`, `HIGHER_CORRECT`, `HIGHER_MBE`). The columns named `lower_ari` / `higher_ari` hold the **Omega index**, which equals the adjusted Rand index when no dimensions overlap.
+- **Parallel analysis methods in the code (current).** Parallel analysis (100 iterations) is run with three variants: `pca` (PApca), `paf_psych` (PApaf following `psych::fa.parallel`: iterated principal axis eigenvalues), and `paf_smc` (PApaf with squared multiple correlations on the diagonal). The lower order factor model is then scored with each of Bartlett, Ten Berge, and Thurstone scores (`psych::factor.scores`), and the scores go through the same parallel analysis variant to find the second order dimensions. The nine combinations appear in the results as `METHOD` = `<PA>_<SCORES>` (e.g., `paf_smc_bartlett`) with the demarcating columns `PA` (`pca`, `paf_psych`, `paf_smc`) and `SCORES` (`bartlett`, `tenberge`, `thurstone`); both are `NA` for all other methods. First order results are identical across score types within a PA variant. The simulation is set to 200 replicates per condition.
+- **`higher_status`** (character) says what happened at the second order for every method: `estimated`, `estimated_heywood_lower` / `estimated_heywood_higher` / `estimated_heywood_lower_and_higher` (estimated, but a Heywood case was flagged, i.e., a communality ≥ 1), `no_lower_order`, `lower_equals_variables`, `unidimensional_lower`, `zero_higher_order_dimensions`, `higher_equals_lower_dimensions`, `failed_heywood_lower_order`, `failed_scoring`, `failed_nonfinite_scores`, `failed_higher_parallel_analysis`, `failed_higher_efa`, `higher_ega_no_dimensions` (network methods), `higher_memberships_missing`, and `not_applicable` (first-order-only methods: EKC, MAP, VSS, max loading). `higher_dimensions` stays numeric so accuracy and bias are unchanged.
+- **The saved `results.RData` predates this change.** It contains 100 replicates and only the earlier `pca` / `paf` methods (the manuscript's results). `04_tables-and-figures.R` figure code still refers to those `pca` / `paf` names until the simulation is rerun and the method(s) for the figures are chosen.
 - `results_all.RData` / `timing_all.RData` come from the repository commit "updated results with no correction" (before `polychoric()` gained the empty-cell correction of +0.50 for 2 × 2 tables). They differ from the final files in roughly a fifth of the rows. Only `results.RData` is used for the manuscript's tables and figures.
 - `cross_loadings/00_cross-loadings.R` simulates correlated factors with cross-loadings (4/8/12 variables per factor, 2/4/6 factors, loadings 0.50–0.70, cross-loadings 0.05–0.15, N = 1,000), estimates EGA network loadings, and compares factor correlations computed from simple-structure loadings against the full loading matrix. Results are pasted as comments at the bottom of the script: simple-structure loadings had lower mean absolute error (paired *t* = −6.98, Cohen's *d* ≈ 0.78), which is consistent with the paper using simple-structure network loadings to build the composite correlations.
 
@@ -203,7 +213,7 @@ Run the scripts in order from inside the `simulation/` directory (they use relat
 | Step | Script | Produces |
 |---|---|---|
 | 0 | `00_simulate_error.R` | Preliminary population-error calibration (`error/`); prints recoverability, CFI, and residual summaries by target CFI |
-| 1 | `01_simulate_conditions.R` | Four population structures per replicate (no overlap / overlap × no error / error), 100 replicates per condition (`conditions/`) |
+| 1 | `01_simulate_conditions.R` | Four population structures per replicate (no overlap / overlap × no error / error), 200 replicates per condition (`conditions/`) |
 | 2 | `02_data_generation.R` | Ordinal samples at every N for moderate and extreme skew (`data/moderate/`, `data/extreme/`) |
 | 3 | `03_simulation.R` | Per-sample results and timing (`results/`, `timing/`), combined into `results.RData` and `timing.RData` |
 | 4 | `04_tables-and-figures.R` | Table 1 and Figures 3–6 |

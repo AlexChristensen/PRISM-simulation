@@ -5,7 +5,11 @@
 # Load packages
 library(compiler)
 
-# Obtain results
+# Obtain results ----
+# Runs and times every method on each sample in `data_condition` at sample
+# size `n` and attaches the condition (`condition_df`, one row, repeated for
+# each method)
+# Updated 08.12.2026
 obtain_results <- function(data_condition, condition_structure, condition_df, n)
 {
 
@@ -35,7 +39,7 @@ obtain_results <- function(data_condition, condition_structure, condition_df, n)
 
     # Set up results data frame
     results_df <- cbind.data.frame(
-      condition_df, N = n, Error = "Rpop" %in% names(condition_structure[[k]]),
+      condition_df[rep(1L, nrow(results)), , drop = FALSE], N = n, Error = "Rpop" %in% names(condition_structure[[k]]),
       Overlap = condition_structure[[k]]$overlap, results
     )
 
@@ -63,5 +67,5 @@ obtain_results <- function(data_condition, condition_structure, condition_df, n)
 
 }
 
-# Compile function
+# Compile
 obtain_results <- cmpfun(obtain_results)
