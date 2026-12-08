@@ -97,13 +97,18 @@ not_recoverable <- function(simulated)
   # Set true membership
   true_membership <- abs(true_loadings) >= 0.40
 
-  # Check for residual
-  if(max(abs(EFA$implied_R - simulated$population_correlation)) > 0.10){
+  # Only for error
+  if(is(simulated, "lf_pe")){
 
-    # Residual
-    res <- TRUE
-    attr(res, "cause") <- "Maximum residual greater than 0.10"
-    return(res)
+    # Check for residual
+    if(simulated$population_error$max_error > 0.10){
+
+      # Residual
+      res <- TRUE
+      attr(res, "cause") <- "Maximum residual greater than 0.10"
+      return(res)
+
+    }
 
   }
 
