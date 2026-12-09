@@ -98,17 +98,13 @@ not_recoverable <- function(simulated)
   true_membership <- abs(true_loadings) >= 0.40
 
   # Only for error
-  if(is(simulated, "lf_pe")){
+  # Check for residual
+  if(max(abs(simulated$original_correlation - simulated$population_correlation)) > 0.10){
 
-    # Check for residual
-    if(simulated$population_error$max_error > 0.10){
-
-      # Residual
-      res <- TRUE
-      attr(res, "cause") <- "Maximum residual greater than 0.10"
-      return(res)
-
-    }
+    # Residual
+    res <- TRUE
+    attr(res, "cause") <- "Maximum residual greater than 0.10"
+    return(res)
 
   }
 
@@ -128,11 +124,8 @@ not_recoverable <- function(simulated)
 
   }
 
-  # Compute CFI
-  CFI <- cfi(EFA, simulated$population_correlation)
-
   # Check for CFI
-  if(abs(CFI - 0.97) > 1){
+  if(abs(cfi(EFA, simulated$population_correlation) - 0.97) > 0.01){
 
     # Residual
     res <- TRUE
@@ -149,7 +142,7 @@ not_recoverable <- function(simulated)
 # Compile function
 not_recoverable <- cmpfun(not_recoverable)
 
-# CFI
+# CFI (population metric when nobs = 8.3e09; sample formula otherwise)
 cfi <- function(efa, S, nobs = 8.3e09)
 {
 
@@ -157,17 +150,24 @@ cfi <- function(efa, S, nobs = 8.3e09)
   p <- nrow(efa$loadings)
   k <- ncol(efa$loadings)
 
-  # Null model (already computed by psych::fa with n.obs = nobs)
-  chisq_null <- efa$null.chisq
-  df_null <- efa$null.dof
-  null_value <- max(chisq_null - df_null, 0)
-
   # Model-implied correlation matrix
   model_R <- efa$loadings %*% tcrossprod(efa$Phi, efa$loadings)
   diag(model_R) <- 1
 
   # ML discrepancy function
   ML <- log(det(model_R)) + sum(diag(S %*% solve(model_R))) - log(det(S)) - p
+
+  # Population metric (nobs = 8.3e09): as N -> Inf, the df/N terms vanish
+  # and CFI = 1 - F_model / F_null, where F_null = -log(det(S))
+  # (independence model with identity implied correlation matrix)
+  if(nobs == 8.3e09){
+    return(1 - ML / -log(det(S)))
+  }
+
+  # Null model (already computed by psych::fa with n.obs = nobs)
+  chisq_null <- efa$null.chisq
+  df_null <- efa$null.dof
+  null_value <- max(chisq_null - df_null, 0)
 
   # Chi-square: scale by N (Bartlett-corrected, matching psych::fa's own
   # convention for null.chisq), NOT by degrees of freedom
@@ -186,21 +186,33 @@ cfi <- cmpfun(cfi)
 generate_condition <- function(condition)
 {
 
+  # Check for varying lower order factors
+  if((condition$LowF == 7) && (condition$HighF != 1)){
+    lower_factors <- EGAnet:::shuffle_replace(3:8, condition$HighF)
+  }else{
+    lower_factors <- rep(condition$LowF, condition$HighF)
+  }
+
   # Total variables
-  total_variables <- condition$LowV * condition$LowF * condition$HighF
+  total_variables <- sum(condition$LowV * lower_factors)
 
   # Set lower factors
-  lower_factors <- condition$LowF * condition$HighF
+  total_lower_factors <- sum(lower_factors)
 
   # Set factors
-  n_lower  <- condition$LowF
+  n_lower  <- lower_factors
   n_higher <- condition$HighF
 
   # Number of overlapping cross-loadings to add
   lower_add <- condition$LowV * 0.20
 
   # Factor sequences
-  lower_sequence <- seq_len(lower_factors)
+  lower_sequence <- seq_len(total_lower_factors)
+
+  # Higher-order group of each lower-order factor and the index
+  # of the last lower-order factor in each preceding group
+  lower_group <- rep(seq_len(n_higher), times = n_lower)
+  group_start <- c(0, cumsum(n_lower))[seq_len(n_higher)]
 
   # Initialize count
   count <- 0
@@ -222,11 +234,12 @@ generate_condition <- function(condition)
 
     # Generate data
     simulated_base <- simulate_hierarchical_factors(
-      lower_factors = lower_factors, variables = condition$LowV,
+      lower_factors = total_lower_factors, variables = condition$LowV,
       lower_loadings = condition$LowL, lower_cross_loadings = 0.00,
+      higher_variables = lower_factors,
       higher_factors = condition$HighF, higher_loadings = condition$HighL,
       higher_cross_loadings = 0.00, higher_correlations = condition$HighC,
-      off_disturbances = 0.00, sample_size = 100
+      off_disturbances = 0.00, sample_size = 1
       # sample size, variable categories, and skew are added in scripts:
       # 03_scores_results.R
       # 04_main_results.R
@@ -253,10 +266,11 @@ generate_condition <- function(condition)
       lower_factors = simulated_base$parameters$lower$factors,
       variables = simulated_base$parameters$lower$variables,
       lower_loadings = lower_loadings, lower_cross_loadings = 0.00,
+      higher_variables = simulated_base$parameters$higher$variables,
       higher_factors = simulated_base$parameters$higher$factors,
       higher_loadings = higher_loadings, higher_cross_loadings = 0.00,
       higher_correlations = simulated_base$parameters$higher$correlations,
-      off_disturbances = 0, sample_size = 100
+      off_disturbances = 0, sample_size = 1
     )
 
     # Add overlap
@@ -273,12 +287,12 @@ generate_condition <- function(condition)
       row_index <- row_index[order(lower_loadings[row_index, k])[seq_len(lower_add)]]
 
       # k's own higher-order group, and k's position within that group
-      h_source   <- ceiling(k / n_lower)
-      pos_source <- ((k - 1) %% n_lower) + 1
+      h_source   <- lower_group[k]
+      pos_source <- k - group_start[h_source]
 
       # Cyclic successor position within k's own group only
-      pos_target <- (pos_source %% n_lower) + 1
-      target <- ((h_source - 1) * n_lower) + pos_target
+      pos_target <- (pos_source %% n_lower[h_source]) + 1
+      target <- group_start[h_source] + pos_target
 
       # Every item flagged for cross-loading on factor k gets the same
       # single deterministic target
@@ -309,10 +323,11 @@ generate_condition <- function(condition)
       lower_factors = no_overlap$parameters$lower$factors,
       variables = no_overlap$parameters$lower$variables,
       lower_loadings = lower_loadings, lower_cross_loadings = 0.00,
+      higher_variables = no_overlap$parameters$higher$variables,
       higher_factors = no_overlap$parameters$higher$factors,
       higher_loadings = higher_loadings, higher_cross_loadings = 0.00,
       higher_correlations = no_overlap$parameters$higher$correlations,
-      off_disturbances = 0, sample_size = 100
+      off_disturbances = 0, sample_size = 1
     )
 
     # Add overlap
@@ -335,6 +350,7 @@ generate_condition <- function(condition)
     )
 
     # Generate correlation matrix
+    no_overlap_error$original_correlation <- no_overlap$population_correlation
     no_overlap_error$population_correlation <- noisemaker(
       mod = no_overlap_error, method = "TKL",
       target_cfi = 0.97,
@@ -368,6 +384,7 @@ generate_condition <- function(condition)
     )
 
     # Generate correlation matrix
+    overlap_error$original_correlation <- overlap$population_correlation
     overlap_error$population_correlation <- noisemaker(
       mod = overlap_error, method = "TKL",
       target_cfi = 0.97,

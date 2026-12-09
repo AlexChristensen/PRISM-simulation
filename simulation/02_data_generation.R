@@ -29,7 +29,7 @@ structure_names <- c("no_overlap", "no_overlap_error", "overlap", "overlap_error
 # Conditions
 conditions <- expand.grid(
   LowV = c(5, 10), # number of variables per lower order factor
-  LowF = c(3, 5), # number of lower order factors per higher order factor
+  LowF = c(3, 5, 7), # number of lower order factors per higher order factor (7 = varied, 3-8)
   LowL = c(0.50, 0.70), # lower loading sizes
   HighF = c(1, 2, 4, 6), # number of higher order factors
   HighL = c(0.50, 0.70), # higher order loadings
@@ -40,6 +40,14 @@ conditions <- expand.grid(
 conditions <- conditions[
   !((conditions$HighF == 1) & (conditions$HighC %in% c(0.30, 0.50))),
 ]
+
+# Skip variable number of lower order factors for unidimensional
+conditions <- conditions[
+  !((conditions$HighF == 1) & (conditions$LowF == 7)),
+]
+
+# Remove row names
+row.names(conditions) <- NULL
 
 # Set sample sizes
 N <- c(500, 1000, 2500, 5000, 10000)
@@ -56,15 +64,6 @@ for(i in seq_along(FILES)){
 
   # Obtain condition
   condition <- conditions[i,]
-
-  # Set lower factors
-  lower_factors <- condition$LowF * condition$HighF
-
-  # Set total variables
-  total_variables <- condition$LowV * lower_factors
-  total_sequence <- seq_len(total_variables)
-  variable_names <- paste0("V", total_sequence)
-  Sigma <- diag(total_variables)
 
   # Set condition number
   condition <- cbind.data.frame(
@@ -83,6 +82,13 @@ for(i in seq_along(FILES)){
 
       # Remove bad generation check
       condition_structure <- condition_structure[structure_names]
+
+      # Total variables (lower order factors can vary across replicates
+      # when LowF = 7, so obtain from the generated structure)
+      total_variables <- ncol(condition_structure$no_overlap$population_correlation)
+      total_sequence <- seq_len(total_variables)
+      variable_names <- paste0("V", total_sequence)
+      Sigma <- diag(total_variables)
 
       # Generate extreme skew data
       extreme_data <- generate_data(

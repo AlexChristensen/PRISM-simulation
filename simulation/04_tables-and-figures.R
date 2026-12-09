@@ -25,10 +25,10 @@ search_methods <- results[results$METHOD %in% search_ids,]
 search_range <- search_methods %>%
   group_by(number, N, Error, Overlap, SKEW, Replicate) %>%
   summarize(
-    lower_order = first(LowF * HighF),
-    total_variables = first(LowV * LowF * HighF),
+    lower_order = first(LOWER_FACTORS),
+    total_variables = first(LowV * LOWER_FACTORS),
     low_end = max(1, min(lower_dimensions) - 2),
-    high_end = min(first(LowV * LowF * HighF), max(lower_dimensions) + 2),
+    high_end = min(first(LowV * LOWER_FACTORS), max(lower_dimensions) + 2),
     .groups = "drop"
   )
 
@@ -87,12 +87,12 @@ full_results <- results %>%
     lower_ari_mcse = mcse(lower_ari),
     lower_mbe_mean = mean(LOWER_MBE, na.rm = TRUE),
     lower_mbe_mcse = mcse(LOWER_MBE),
-    lower_mae_mean = mean(abs(lower_dimensions - (LowF * HighF))),
-    lower_mae_mcse = mcse(abs(lower_dimensions - (LowF * HighF)))
+    lower_mae_mean = mean(abs(lower_dimensions - LOWER_FACTORS)),
+    lower_mae_mcse = mcse(abs(lower_dimensions - LOWER_FACTORS))
   ) %>% as.data.frame() %>% print(digits = 3)
 
 # Range of Monte Carlo standard errors across the full design
-# (10 design factors = 6,400 conditions; 200 replications per method per condition)
+# (10 design factors = 9,280 conditions; 200 replications per method per condition)
 design_factors <- c("LowV", "LowF", "LowL", "HighL", "HighF", "HighC", "N", "SKEW", "Overlap", "Error")
 
 ## One MCSE per method x condition
@@ -103,7 +103,7 @@ design_mcse <- results %>%
     lower_correct_mcse = mcse(LOWER_CORRECT),
     lower_ari_mcse = mcse(lower_ari),
     lower_mbe_mcse = mcse(LOWER_MBE),
-    lower_mae_mcse = mcse(abs(lower_dimensions - (LowF * HighF))),
+    lower_mae_mcse = mcse(abs(lower_dimensions - LOWER_FACTORS)),
     .groups = "drop"
   ) %>% as.data.frame()
 
@@ -111,7 +111,7 @@ mcse_columns <- grep("_mcse$", colnames(design_mcse), value = TRUE)
 design_mcse_long <- design_mcse %>%
   pivot_longer(all_of(mcse_columns), names_to = "metric", values_to = "mcse")
 
-## By method (range across the 6,400 conditions)
+## By method (range across the 9,280 conditions)
 mcse_range_method <- design_mcse_long %>%
   group_by(METHOD, metric) %>%
   summarize(min = min(mcse), max = max(mcse), .groups = "drop") %>%
@@ -153,8 +153,8 @@ max_results <- results[max_range,] %>%
     lower_ari_mcse = mcse(lower_ari),
     lower_mbe_mean = mean(LOWER_MBE, na.rm = TRUE),
     lower_mbe_mcse = mcse(LOWER_MBE),
-    lower_mae_mean = mean(abs(lower_dimensions - (LowF * HighF))),
-    lower_mae_mcse = mcse(abs(lower_dimensions - (LowF * HighF)))
+    lower_mae_mean = mean(abs(lower_dimensions - LOWER_FACTORS)),
+    lower_mae_mcse = mcse(abs(lower_dimensions - LOWER_FACTORS))
   ) %>% as.data.frame()
 
 # Compare differences (means only; differences in MCSEs are not meaningful)
@@ -217,7 +217,8 @@ figure3 <- ggplot(
                            default = label_parsed),
       LowF = c(
         "3" = "First Order = 3",
-        "5" = "First Order = 5"
+        "5" = "First Order = 5",
+        "7" = "First Order = Varied"
       ),
       HighF = c(
         "1" = "Second Order = 1",
@@ -302,7 +303,8 @@ figure4 <- ggplot(
                            default = label_parsed),
       LowF = c(
         "3" = "First Order = 3",
-        "5" = "First Order = 5"
+        "5" = "First Order = 5",
+        "7" = "First Order = Varied"
       ),
       HighF = c(
         "1" = "Second Order = 1",
@@ -363,7 +365,7 @@ ggsave(
 
 # Set factor labels
 FACTOR_LABELS <- c(
-  LowV = "Variables per first order factor", LowF = "First order factors\nper second order factor",
+  LowV = "Variables per first order factor", LowF = "First order factors per second\norder factor (7 = varied, 3-8)",
   LowL = "First order loading size", HighF = "Number of second order factors",
   HighL = "Second order loading size", HighC = "Second order factor correlation",
   N = "Sample size", SKEW = "Skew", Overlap = "Overlapping items", Error = "Population error"

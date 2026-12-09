@@ -30,7 +30,7 @@ dir.create("./conditions")
 # Conditions
 conditions <- expand.grid(
   LowV = c(5, 10), # number of variables per lower order factor
-  LowF = c(3, 5), # number of lower order factors per higher order factor
+  LowF = c(3, 5, 7), # number of lower order factors per higher order factor
   LowL = c(0.50, 0.70), # lower loading sizes
   HighF = c(1, 2, 4, 6), # number of higher order factors
   HighL = c(0.50, 0.70), # higher order loadings
@@ -41,6 +41,15 @@ conditions <- expand.grid(
 conditions <- conditions[
   !((conditions$HighF == 1) & (conditions$HighC %in% c(0.30, 0.50))),
 ]
+
+# Skip variable number of lower order factors for unidimensional
+conditions <- conditions[
+  !((conditions$HighF == 1) & (conditions$LowF == 7)),
+]
+
+
+# Remove row names
+row.names(conditions) <- NULL
 
 # Number of replicates per condition
 n_replicates <- 200
@@ -77,7 +86,7 @@ for(i in seq_len(n_conditions)){
       # Combine results
       return(data_condition)
 
-    }, mc.cores = 50
+    }, mc.cores = 50, mc.preschedule = FALSE
   )
 
   # Save result

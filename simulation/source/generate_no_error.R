@@ -44,7 +44,7 @@ check_condition <- function(simulated)
 # Compile function
 check_condition <- cmpfun(check_condition)
 
-# CFI
+# CFI (population metric when nobs = 8.3e09; sample formula otherwise)
 cfi <- function(efa, S, nobs = 8.3e09)
 {
 
@@ -52,17 +52,24 @@ cfi <- function(efa, S, nobs = 8.3e09)
   p <- nrow(efa$loadings)
   k <- ncol(efa$loadings)
 
-  # Null model (already computed by psych::fa with n.obs = nobs)
-  chisq_null <- efa$null.chisq
-  df_null <- efa$null.dof
-  null_value <- max(chisq_null - df_null, 0)
-
   # Model-implied correlation matrix
   model_R <- efa$loadings %*% tcrossprod(efa$Phi, efa$loadings)
   diag(model_R) <- 1
 
   # ML discrepancy function
   ML <- log(det(model_R)) + sum(diag(S %*% solve(model_R))) - log(det(S)) - p
+
+  # Population metric (nobs = 8.3e09): as N -> Inf, the df/N terms vanish
+  # and CFI = 1 - F_model / F_null, where F_null = -log(det(S))
+  # (independence model with identity implied correlation matrix)
+  if(nobs == 8.3e09){
+    return(1 - ML / -log(det(S)))
+  }
+
+  # Null model (already computed by psych::fa with n.obs = nobs)
+  chisq_null <- efa$null.chisq
+  df_null <- efa$null.dof
+  null_value <- max(chisq_null - df_null, 0)
 
   # Chi-square: scale by N (Bartlett-corrected, matching psych::fa's own
   # convention for null.chisq), NOT by degrees of freedom
