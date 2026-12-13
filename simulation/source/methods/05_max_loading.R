@@ -3,15 +3,19 @@
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
 
 # Maximum loading (bass-ackwards) ----
-# Increases the number of minres factors (varimax-rotated) from `min_k`
+# Increases the number of minres factors (varimax-rotated) from 1
 # until a factor no longer has a variable with its maximum absolute
-# loading, and returns the last solution where every factor did
-# Updated 08.12.2026
-max_loading <- function(R, N, min_k, max_k)
+# loading (up to `k_max`), and returns the last solution where every
+# factor did
+# Updated 10.12.2026
+max_loading <- function(R, N, k_max)
 {
 
+  # Can't extract more factors than variables
+  k_max <- min(k_max, ncol(R))
+
   # Initialize count
-  count <- min_k - 1
+  count <- 0
 
   # Cache of the previous iteration's fit, so the degenerate-solution
   # branch below can reuse it instead of re-fitting an identical model
@@ -25,10 +29,9 @@ max_loading <- function(R, N, min_k, max_k)
     count <- count + 1
 
     # Estimate EFA on correlation matrix
-    EFA <- fa(
-      r = R, n.obs = N, nfactors = count,
-      rotate = EGAnet:::swiftelse(count == 1, "none", "varimax"),
-      fm = "minres"
+    EFA <- latentFactoR::efa(
+      data = R, factors = count, method = "minres",
+      rotation = EGAnet:::swiftelse(count == 1, "none", "varimax")
     )
 
     # Check loadings
@@ -54,10 +57,9 @@ max_loading <- function(R, N, min_k, max_k)
       }else{
 
         # Obtain solution where valida
-        valid_EFA <- fa(
-          r = R, n.obs = N, nfactors = estimated,
-          rotate = EGAnet:::swiftelse(count == 1, "none", "varimax"),
-          fm = "minres"
+        valid_EFA <- latentFactoR::efa(
+          data = R, factors = estimated, method = "minres",
+          rotation = EGAnet:::swiftelse(estimated == 1, "none", "varimax")
         )
 
       }
@@ -72,7 +74,7 @@ max_loading <- function(R, N, min_k, max_k)
     previous_count <- count
 
     # Don't let it run
-    if(count == max_k){
+    if(count == k_max){
       break
     }
 

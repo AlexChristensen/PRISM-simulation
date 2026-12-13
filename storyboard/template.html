@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRISM Simulation Storyboard</title>
+<meta name="claude:search" content="A scrolling progress storyboard for a Monte Carlo simulation study of hierarchical factor recovery. It shows pipeline progress for three scripts (condition generation, data generation, simulation) as grids and timelines, then a method-comparison table and four results figures once results exist. Also known as a simulation progress dashboard or experiment tracker.">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1b1b1f; --ink-2: #5f5f69; --ink-3: #8b8b96;
+    --line: #e4e3df; --grid: #ececea; --band: #f0efec;
+    --prism: #f47230; --lol: #257de0; --pca: #008a17; --paf: #a04ce2;
+    --good: #0a7a2a; --warn: #9a6700; --idle: #6b6b75;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #111114; --card: #1b1b20; --ink: #ececf0; --ink-2: #a2a2ae; --ink-3: #75757f;
+      --line: #2c2c33; --grid: #2a2a30; --band: #202026;
+      --prism: #e76624; --lol: #338ced; --pca: #0aac23; --paf: #c08af5;
+      --good: #4cc36b; --warn: #e0a93a; --idle: #9a9aa6;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 16px 64px; }
+  .num, .tnum, table, svg text, .tip { font-variant-numeric: tabular-nums; }
+  h1 { font-size: clamp(26px, 4.4vw, 38px); line-height: 1.1; margin: 0 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 10px; }
+  h2 .step { font: 600 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-3);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  h3 { font-size: 15px; margin: 22px 0 4px; }
+  p { margin: 0 0 10px; }
+  .dek { color: var(--ink-2); max-width: 70ch; margin-bottom: 4px; }
+  .snap { color: var(--ink-3); font-size: 13px; }
+  section.scene { margin-top: 44px; }
+  .lede { color: var(--ink-2); max-width: 74ch; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  /* pipeline strip */
+  .pipe { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 22px; }
+  .pcard { position: relative; text-decoration: none; color: inherit; display: block; }
+  .pcard .k { font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-3); }
+  .pcard .t { font-weight: 600; margin: 6px 0 2px; }
+  .pcard .big { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
+  .pcard .big small { font-size: 14px; font-weight: 500; color: var(--ink-2); letter-spacing: 0; }
+  .bar { height: 8px; border-radius: 4px; background: var(--grid); overflow: hidden; margin: 8px 0 8px; }
+  .bar > i { display: block; height: 100%; background: var(--ink); border-radius: 4px; }
+  .meta { font-size: 13px; color: var(--ink-2); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+    padding: 2px 8px 2px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
+  .chip svg { width: 12px; height: 12px; }
+  .chip.done { color: var(--good); } .chip.run { color: var(--warn); } .chip.idle, .chip.wait { color: var(--idle); }
+  .pcard .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .chip.run svg { animation: pulse 1.4s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .chip.run svg { animation: none; } }
+  /* condition grids */
+  .groups { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: 10px; }
+  .grp .gl { font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+  .cells { display: grid; grid-template-columns: repeat(var(--cols, 16), 14px); gap: 2px; }
+  .cell { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); background: transparent; position: relative; overflow: hidden; }
+  .cell.on { background: var(--ink); border-color: var(--ink); }
+  .cell i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ink); display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--ink-2); margin: 10px 0 0; align-items: center; }
+  .legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); vertical-align: -2px; margin-right: 5px; }
+  .two { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 14px; }
+  @media (min-width: 900px) { .two.split { grid-template-columns: 1.15fr 1fr; } }
+  .mx { overflow-x: auto; }
+  .mxrow { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .mxrow .lab { width: 62px; font-size: 12px; color: var(--ink-2); flex: none; text-align: right; }
+  .mxrow .cnt { width: 70px; font-size: 12px; color: var(--ink-2); flex: none; }
+  .mxcells { display: grid; grid-auto-flow: column; grid-template-rows: 1fr; gap: 1px; flex: 1; min-width: 360px; }
+  .mxcells b { height: 16px; background: transparent; border: 1px solid var(--line); border-radius: 2px; min-width: 0; }
+  .mxcells b.on { background: var(--ink); border-color: var(--ink); }
+  /* charts */
+  svg.chart { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--ink-2); font-size: 11px; font-family: inherit; }
+  svg text.strong { fill: var(--ink); }
+  .ax { stroke: var(--ink-3); stroke-width: 1; }
+  .gl { stroke: var(--grid); stroke-width: 1; }
+  /* table */
+  .tablewrap { overflow-x: auto; }
+  table.t1 { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 720px; }
+  table.t1 th, table.t1 td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.t1 th { font-weight: 600; color: var(--ink-2); font-size: 12px; }
+  table.t1 th.l, table.t1 td.l { text-align: left; }
+  table.t1 td.l { font-weight: 600; }
+  table.t1 tr.top th { border-bottom: 1px solid var(--ink-3); text-align: center; color: var(--ink); }
+  table.t1 .gsep { border-left: 1px solid var(--line); }
+  table.t1 tr.grpstart td { border-top: 2px solid var(--line); }
+  .badge { font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-left: 6px; }
+  table.t1 td.best { font-weight: 700; color: var(--ink); }
+  table.t1 td { color: var(--ink-2); }
+  table.t1 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+  .seg button { font: inherit; font-size: 13px; padding: 5px 12px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+  .seg button:focus-visible { outline: 2px solid var(--lol); outline-offset: -2px; }
+  .note { font-size: 13px; color: var(--ink-2); }
+  .banner { border: 1px solid var(--line); border-left: 4px solid var(--warn); background: var(--card); border-radius: 8px; padding: 10px 14px; font-size: 14px; margin: 14px 0; }
+  .ghost { border: 1.5px dashed var(--line); border-radius: 12px; padding: 22px 18px; color: var(--ink-2); background: transparent; }
+  .ghost b { color: var(--ink); display: block; margin-bottom: 2px; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); margin: 8px 0 12px; }
+  .key span { display: inline-flex; align-items: center; gap: 6px; }
+  .key svg { width: 14px; height: 14px; }
+  /* small multiples */
+  .sm { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .sm .p { padding: 8px 8px 4px; }
+  .sm .ph { font-size: 12px; font-weight: 600; margin-bottom: 2px; color: var(--ink); }
+  .sm .pm { font-size: 11px; color: var(--ink-3); margin: 2px 0 0 2px; }
+  .tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--card); font-size: 12px;
+    padding: 6px 9px; border-radius: 6px; white-space: pre-line; line-height: 1.4; max-width: 260px; opacity: 0; transition: opacity .08s; }
+  .tip.show { opacity: 1; }
+  footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
+  code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--band); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="snap" id="snap"></div>
+    <h1>Recovering hierarchical structures: simulation storyboard</h1>
+    <p class="dek">Progress of the PRISM simulation pipeline, script by script. Once script 03 starts writing results, the comparison tables and Figures 3–6 from the preprint fill in from the same data.</p>
+    <div class="pipe" id="pipe"></div>
+  </header>
+
+  <section class="scene" id="s01">
+    <h2><span class="step">01</span> Simulate conditions</h2>
+    <p class="lede" id="s01-lede"></p>
+    <div class="card">
+      <div class="groups" id="s01-grid"></div>
+      <div class="legend"><span><i class="sw" style="background:var(--ink);border-color:var(--ink)"></i>saved</span><span><i class="sw"></i>not yet</span><span>Hover a square for the condition and when it finished.</span></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Conditions completed over time</h3><div id="s01-time"></div><p class="note" id="s01-note" style="margin:6px 0 0"></p></div>
+  </section>
+
+  <section class="scene" id="s02">
+    <h2><span class="step">02</span> Data generation</h2>
+    <p class="lede" id="s02-lede"></p>
+    <div class="card">
+      <div class="groups" id="s02-grid"></div>
+      <div class="legend"><span><i class="sw"></i>none</span><span><i class="sw" style="background:linear-gradient(to top,var(--ink) 50%,transparent 50%)"></i>partly generated</span><span><i class="sw" style="background:var(--ink);border-color:var(--ink)"></i>all replicates, both skew levels</span></div>
+    </div>
+    <div class="card" id="s02-timecard" style="margin-top:14px"><h3 style="margin-top:0">Conditions completed over time</h3><div id="s02-time"></div><p class="note" id="s02-note" style="margin:6px 0 0"></p></div>
+  </section>
+
+  <section class="scene" id="s03">
+    <h2><span class="step">03</span> Simulation</h2>
+    <p class="lede" id="s03-lede"></p>
+    <p class="lede" id="s03-eta" style="margin-top:-2px"></p>
+    <div class="card">
+      <div class="mx" id="s03-mx"></div>
+      <div class="legend"><span><i class="sw" style="background:var(--ink);border-color:var(--ink)"></i>condition finished at this N</span><span><i class="sw"></i>not yet</span><span>Columns are conditions 1 → 232, left to right.</span></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Runs completed over time</h3><div id="s03-time"></div><p class="note" id="s03-note" style="margin:6px 0 0"></p></div>
+  </section>
+
+  <section class="scene" id="s04">
+    <h2><span class="step">04</span> Results</h2>
+    <p class="lede" id="s04-lede"></p>
+    <div id="s04-body"></div>
+  </section>
+
+  <footer>
+    Built from a snapshot of <code>simulation/conditions</code>, <code>simulation/data</code> and <code>simulation/results</code> by
+    <code>storyboard/build_storyboard_data.R</code>. Results are means over replicates; “±” values in tooltips are Monte Carlo standard errors.
+    Figure layouts follow <code>04_tables-and-figures.R</code> and the preprint (PP_PRISM.pdf).
+  </footer>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+window.__DATA__ = /*__DATA__*/null;
+</script>
+<script>
+(function(){
+const D = window.__DATA__;
+const SNAP = new Date(D.generated_at);
+const $ = (s, r) => (r || document).querySelector(s);
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, props, kids){ const e = document.createElement(tag); Object.entries(props||{}).forEach(([k,v])=>{ if(k==='class') e.className=v; else if(k==='text') e.textContent=v; else e.setAttribute(k,v); }); (kids||[]).forEach(c=>e.append(c)); return e; }
+function sv(tag, attrs, kids){ const e = document.createElementNS(NS, tag); Object.entries(attrs||{}).forEach(([k,v])=>{ if(k==='text') e.textContent=v; else e.setAttribute(k,v); }); (kids||[]).forEach(c=>e.append(c)); return e; }
+const f3 = x => (x==null || isNaN(x)) ? '—' : x.toFixed(3);
+const fInt = x => x.toLocaleString('en-US');
+const dt = iso => new Date(iso);
+const fmtT = d => d.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+function dur(h){ if(h==null || isNaN(h)) return null; if(h<1/60) return '< 1 min'; if(h<1) return Math.round(h*60)+' min'; if(h>=48){ const dd=Math.floor(h/24), hh=Math.round(h-dd*24); return dd+' days'+(hh?' '+hh+' h':''); } const hh=Math.floor(h), mm=Math.round((h-hh)*60); return hh+' h '+(mm?mm+' min':''); }
+function ago(iso){ const m=(SNAP-dt(iso))/60000; if(m<1) return 'just now'; if(m<60) return Math.round(m)+' min ago'; if(m<1440) return Math.round(m/60*10)/10+' h ago'; return Math.round(m/1440*10)/10+' days ago'; }
+
+let METHODS = [
+  {k:'prism', name:'PRISM', short:'PRISM', col:'var(--prism)', shape:'circle'},
+  {k:'lower_louvain', name:'Lower Order Louvain', short:'Lower Louvain', col:'var(--lol)', shape:'square'},
+  {k:'max', name:'Bass-Ackward Max Loading', short:'Max Loading', col:'var(--ink-3)', shape:'circle'},
+  {k:'map', name:'MAP', short:'MAP', col:'var(--ink-3)', shape:'circle'},
+  {k:'paf', name:'Parallel Analysis (PAF)', short:'PA (PAF)', col:'var(--paf)', shape:'diamond'},
+  {k:'pca', name:'Parallel Analysis (PCA)', short:'PA (PCA)', col:'var(--pca)', shape:'triangle'},
+  {k:'vss1', name:'VSS1', short:'VSS1', col:'var(--ink-3)', shape:'circle'},
+  {k:'vss2', name:'VSS2', short:'VSS2', col:'var(--ink-3)', shape:'circle'}
+];
+let FOCAL = ['prism','lower_louvain','paf','pca'];
+const M = Object.fromEntries(METHODS.map(m=>[m.k,m]));
+const PA_FAMS = [['pca','PApca','var(--pca)','triangle'],['paf_psych','PApaf (psych)','var(--paf)','diamond'],['paf_smc','PApaf (SMC)','var(--paf)','diamond']];
+const SCORE_TYPES = [['bartlett','Bartlett'],['tenberge','ten Berge'],['thurstone','Thurstone']];
+const vname = k => M[k].sel ? M[k].name+' — '+M[k].sel : M[k].name;
+const paName = id => { const f = PA_FAMS.find(x=>id.startsWith(x[0]+'_')); const sc = SCORE_TYPES.find(x=>id.endsWith('_'+x[0])); return f&&sc ? f[1]+' · '+sc[1]+' scores' : id; };
+
+function shapePath(shape, x, y, r){
+  if(shape==='square') return `M${x-r},${y-r}h${2*r}v${2*r}h${-2*r}z`;
+  if(shape==='diamond') return `M${x},${y-r*1.25}L${x+r*1.25},${y}L${x},${y+r*1.25}L${x-r*1.25},${y}z`;
+  if(shape==='triangle') return `M${x},${y-r*1.2}L${x+r*1.2},${y+r}L${x-r*1.2},${y+r}z`;
+  return `M${x-r},${y}a${r},${r} 0 1,0 ${2*r},0a${r},${r} 0 1,0 ${-2*r},0z`;
+}
+function marker(m, x, y, r, tip, hollow){
+  const p = sv('path', {d: shapePath(m.shape, x, y, r), fill: hollow ? 'var(--card)' : m.col, stroke: hollow ? m.col : 'var(--card)', 'stroke-width': hollow ? 1.5 : 1});
+  if(tip) p.setAttribute('data-tip', tip);
+  return p;
+}
+
+// ---- tooltip -----------------------------------------------------------
+const tip = $('#tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest ? e.target.closest('[data-tip]') : null;
+  if(!t){ tip.classList.remove('show'); return; }
+  tip.textContent = t.getAttribute('data-tip');
+  tip.classList.add('show');
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if(x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if(y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+});
+document.addEventListener('scroll', () => tip.classList.remove('show'), true);
+
+// ---- status ------------------------------------------------------------
+const CHECK = '<svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const DOT = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="currentColor"/></svg>';
+const RING = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const PAUSE = '<svg viewBox="0 0 12 12"><path d="M4 2.5v7M8 2.5v7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+function status(s, started, recentMin){
+  const total = s.total, done = s.done;
+  if(done >= total) return {cls:'done', label:'Complete', icon:CHECK};
+  if(!started) return {cls:'wait', label:'Not started', icon:RING};
+  const last = s.last_write ? (SNAP - dt(s.last_write))/60000 : 1e9;
+  if(last <= recentMin) return {cls:'run', label:'In progress', icon:DOT};
+  return {cls:'idle', label:'No recent output', icon:PAUSE};
+}
+const RECENT = 20; // minutes without a new file before the status stops saying "in progress"
+const st01 = status(D.s01, D.s01.done>0, RECENT);
+const f02 = D.s02.files, ft02 = D.s02.files_total;
+const st02 = status({total: D.s02.total, done: D.s02.done, last_write: D.s02.last_write}, f02>0, RECENT);
+const st03 = status(D.s03, D.s03.done>0, 90);
+const R = D.results;
+const st04 = !R.available ? {cls:'wait', label:'Waiting on 03', icon:RING}
+  : (D.s03.done >= D.s03.total ? {cls:'done', label:'Final', icon:CHECK} : {cls:'run', label:'Partial', icon:DOT});
+
+(function(){
+  const tz = new Intl.DateTimeFormat([], {timeZoneName:'short'}).formatToParts(SNAP).find(x=>x.type==='timeZoneName');
+  const lw = [D.s01.last_write, D.s02.last_write, D.s03.last_write].filter(Boolean).map(x=>dt(x).getTime());
+  // age relative to the viewer's clock, not the snapshot
+  const age = t => { const m = Math.max(0, (Date.now()-t)/60000); return m<1 ? 'just now' : m<60 ? Math.round(m)+' min ago' : m<1440 ? Math.round(m/6)/10+' h ago' : Math.round(m/144)/10+' days ago'; };
+  $('#snap').textContent = 'Last updated ' + fmtT(SNAP) + (tz ? ' ' + tz.value : '') + ' (' + age(SNAP.getTime()) + ')'
+    + (lw.length ? ' · newest simulation file written ' + age(Math.max(...lw)) : '');
+})();
+
+// ---- pipeline strip ------------------------------------------------------
+function pcard(href, k, title, big, sub, frac, st, meta){
+  const c = el('a', {class:'card pcard', href});
+  c.innerHTML = `<div class="row"><div class="k">${k}</div><span class="chip ${st.cls}">${st.icon}${st.label}</span></div><div class="t">${title}</div>`
+    + `<div class="big tnum">${big}<small> ${sub}</small></div>`
+    + `<div class="bar"><i style="width:${Math.max(0, Math.min(1, frac))*100}%"></i></div><div class="meta">${meta}</div>`;
+  return c;
+}
+const pipe = $('#pipe');
+const e01 = dur(D.s01.eta_hours), e02 = dur(D.s02.eta_hours), e03 = dur(D.s03.eta_hours);
+pipe.append(
+  pcard('#s01','SCRIPT 01','Simulate conditions', fInt(D.s01.done), 'of '+D.s01.total+' conditions', D.s01.done/D.s01.total, st01,
+    D.s01.done>=D.s01.total ? 'All condition files saved' : (e01 ? 'Rough time left: '+e01 : 'Last file '+(D.s01.last_write?ago(D.s01.last_write):'—'))),
+  pcard('#s02','SCRIPT 02','Data generation', fInt(D.s02.done), 'of '+D.s02.total+' conditions', ft02? f02/ft02 : 0, st02,
+    D.s02.done>=D.s02.total ? 'All data files written' : (f02 ? fInt(f02)+' of '+fInt(ft02)+' data files'+(e02?' · rough time left: '+e02:'') : 'Starts after 01 finishes')),
+  pcard('#s03','SCRIPT 03','Simulation', fInt(D.s03.done), 'of '+fInt(D.s03.total)+' runs', D.s03.done/D.s03.total, st03,
+    D.s03.done ? (e03 ? 'Whole run, rough time left: '+((D.s03.eta_lower_bound && D.s03.eta_upper_hours>D.s03.eta_hours*1.02)? e03+' to '+dur(D.s03.eta_upper_hours) : e03) : 'Last file '+ago(D.s03.last_write)) : 'One run = one condition at one N'),
+  pcard('#s04','RESULTS','Tables 1–3 and Figures 3–6', R.available ? fInt(R.files_used) : '0', 'of '+fInt(D.s03.total)+' runs included', R.available ? R.files_used/D.s03.total : 0, st04,
+    R.available ? 'N so far: '+[].concat(R.N_seen||[]).map(fInt).join(', ') : 'Fills in when 03 writes results')
+);
+
+// ---- condition grids -----------------------------------------------------
+const C = D.design.conditions;
+function condLabel(c){
+  return `Condition ${c.id}\nLow-order variables per factor: ${c.LowV}\nLow-order factors per high: ${c.LowF===7?'varied (3–8)':c.LowF}\nLow-order loading: ${c.LowL.toFixed(2)}\nHigh-order factors: ${c.HighF}\nHigh-order loading: ${c.HighL.toFixed(2)}\nHigh-order correlation: ${c.HighC.toFixed(2)}`;
+}
+function grid(host, cellFn){
+  const hs = [...new Set(C.map(c=>c.HighF))];
+  hs.forEach(h=>{
+    const cs = C.filter(c=>c.HighF===h);
+    const g = el('div', {class:'grp'}, [el('div', {class:'gl', text: h+(h===1?' higher-order factor':' higher-order factors')+' · '+cs.length+' conditions'})]);
+    const cells = el('div', {class:'cells'});
+    cs.forEach(c=>cells.append(cellFn(c)));
+    g.append(cells); host.append(g);
+  });
+}
+const done01 = Object.fromEntries(D.s01.items.map(x=>[x.id,x]));
+grid($('#s01-grid'), c=>{
+  const x = done01[c.id];
+  const d = el('div', {class:'cell'+(x?' on':'')});
+  d.setAttribute('data-tip', condLabel(c) + '\n\n' + (x ? 'Saved '+fmtT(dt(x.t))+'\n'+x.mb+' MB'+(x.sec?' · took ~'+Math.round(x.sec)+' s':'') : 'Not saved yet'));
+  return d;
+});
+$('#s01-lede').textContent = `Draws ${D.design.n_replicates} population structures for each of the ${D.design.n_conditions} design conditions (variables per factor × factors × loadings × higher-order factors × correlations), with and without overlap and population error. Each condition is saved as one file.`;
+
+const by02 = Object.fromEntries(D.s02.items.map(x=>[x.id,x]));
+const exp02 = D.s02.per_skew_expected;
+grid($('#s02-grid'), c=>{
+  const x = by02[c.id] || {extreme:0, moderate:0};
+  const frac = (x.extreme + x.moderate) / (2*exp02);
+  const d = el('div', {class:'cell'+(frac>=1?' on':'')});
+  if(frac>0 && frac<1) d.append(el('i', {style:`height:${Math.round(frac*100)}%`}));
+  d.setAttribute('data-tip', condLabel(c) + `\n\nModerate skew: ${x.moderate} of ${exp02} replicates\nExtreme skew: ${x.extreme} of ${exp02} replicates`);
+  return d;
+});
+$('#s02-lede').textContent = `For every saved condition, generates ordinal (5-point) data at five sample sizes (${D.design.N_levels.map(fInt).join(', ')}) under moderate and extreme skew. ${D.s02.files ? fInt(D.s02.files)+' of '+fInt(D.s02.files_total)+' data files written.' : 'Not started: this script reads the files that script 01 is writing now.'}`;
+
+const mx = $('#s03-mx');
+const byN = {}; D.s03.items.forEach(x=>{ (byN[x.N] = byN[x.N] || {})[x.id] = x; });
+D.design.N_levels.forEach(n=>{
+  const row = el('div', {class:'mxrow'});
+  const cnt = Object.keys(byN[n]||{}).length;
+  row.append(el('div', {class:'lab tnum', text:'N = '+fInt(n)}));
+  const cells = el('div', {class:'mxcells'});
+  cells.style.gridTemplateColumns = `repeat(${C.length}, 1fr)`;
+  C.forEach(c=>{
+    const x = (byN[n]||{})[c.id];
+    const b = el('b', {class: x?'on':''});
+    b.setAttribute('data-tip', `N = ${fInt(n)}\n` + condLabel(c) + '\n\n' + (x ? 'Finished '+fmtT(dt(x.t)) : 'Not run yet'));
+    cells.append(b);
+  });
+  row.append(cells, el('div', {class:'cnt tnum', text: cnt+' / '+C.length}));
+  mx.append(row);
+});
+$('#s03-lede').textContent = `Runs every method on all ${D.design.n_replicates} replicates of each condition. The script works through one sample size at a time (${D.design.N_levels.map(fInt).join(' → ')}), so every condition is finished at the current N before moving to the next. ${fInt(D.s03.total)} runs in total.`;
+
+(function(){
+  const s = D.s03, host = $('#s03-eta');
+  if(s.done >= s.total){ host.textContent = 'All runs finished.'; return; }
+  if(!s.done || s.eta_hours==null){ host.textContent = s.done ? 'A time estimate appears after a few more runs.' : ''; return; }
+  const parts = [];
+  const cp = dur(s.current_pass_hours);
+  if(cp && s.current_N) parts.push('Current pass (N = '+fInt(s.current_N)+'): about '+cp+' left.');
+  const tot = dur(s.eta_hours), hi = s.eta_upper_hours;
+  const left = s.total - s.done;
+  if(tot && s.eta_lower_bound && hi!=null && hi > s.eta_hours*1.02){
+    parts.push(`Whole run (${fInt(left)} runs left, all sample sizes): roughly ${tot} to ${dur(hi)}, finishing about ${fmtT(new Date(SNAP.getTime()+s.eta_hours*3600e3))} to ${fmtT(new Date(SNAP.getTime()+hi*3600e3))}. The low end assumes larger samples take no longer than the ones run so far; the high end assumes run time grows in proportion to N. The range narrows into one estimate once a second sample size has finished.`);
+  } else if(tot){
+    parts.push(`Whole run (${fInt(left)} runs left, all sample sizes): about ${tot}, finishing about ${fmtT(new Date(SNAP.getTime()+s.eta_hours*3600e3))}.`);
+  }
+  host.textContent = parts.join(' ');
+})();
+
+// ---- timelines -----------------------------------------------------------
+function timeline(host, items, total, etaH, noteEl, unit, etaHi){
+  host.innerHTML = '';
+  if(items.length < 2){ host.append(el('p', {class:'note', text:'The line appears once at least two files have been written.'})); return; }
+  const W = 900, H = 230, ml = 44, mr = 16, mt = 12, mb = 28;
+  // Conditions run in order, so the last condition marks the finish. A condition rewritten after that
+  // (a rerun) is plotted at the finish time instead of stretching the axis.
+  const lastItem = unit==='conditions' ? items.find(x=>+x.id===total) : null;
+  const cap = lastItem ? dt(lastItem.t).getTime() : null;
+  const late = cap ? items.filter(x=>dt(x.t).getTime() > cap) : [];
+  const ts = items.map(x=>cap ? Math.min(dt(x.t).getTime(), cap) : dt(x.t).getTime()).sort((a,b)=>a-b);
+  const complete = ts.length >= total;
+  // a finished script ends the axis at its last file; otherwise run to the snapshot time
+  const t0 = ts[0], t1 = complete ? ts[ts.length-1] : Math.max(ts[ts.length-1], SNAP.getTime());
+  const proj = (!complete && etaH!=null && !isNaN(etaH) && etaH>0) ? SNAP.getTime() + etaH*3600e3 : null;
+  const projHi = (proj && etaHi!=null && !isNaN(etaHi) && etaHi > etaH*1.02) ? SNAP.getTime() + etaHi*3600e3 : null;
+  const tEnd = projHi || proj || t1;
+  const X = t => ml + (t - t0) / (tEnd - t0 || 1) * (W - ml - mr);
+  const Y = v => mt + (1 - v/total) * (H - mt - mb);
+  const s = sv('svg', {class:'chart', viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':'Cumulative '+unit+' completed over time'});
+  [0, .25, .5, .75, 1].forEach(f=>{
+    s.append(sv('line', {x1:ml, x2:W-mr, y1:Y(f*total), y2:Y(f*total), class:'gl'}));
+    s.append(sv('text', {x:ml-6, y:Y(f*total)+4, 'text-anchor':'end', text: fInt(Math.round(f*total))}));
+  });
+  const span = tEnd - t0, multi = span > 36*3600e3;
+  for(let i=0;i<=4;i++){
+    const t = t0 + span*i/4, d = new Date(t);
+    s.append(sv('text', {x:X(t), y:H-8, 'text-anchor': i===0?'start':(i===4?'end':'middle'),
+      text: multi ? d.toLocaleString([], {month:'short', day:'numeric', hour:'numeric'}) : d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}));
+  }
+  let d = `M${X(ts[0])},${Y(0)}`;
+  ts.forEach((t,i)=>{ d += `L${X(t)},${Y(i)}L${X(t)},${Y(i+1)}`; });
+  s.append(sv('path', {d, fill:'none', stroke:'var(--ink)', 'stroke-width':2, 'stroke-linejoin':'round'}));
+  if(projHi){
+    s.append(sv('path', {d:`M${X(ts[ts.length-1])},${Y(ts.length)}L${X(projHi)},${Y(total)}`, fill:'none', stroke:'var(--ink-3)', 'stroke-width':1.5, 'stroke-dasharray':'2 4', opacity:.7}));
+    s.append(sv('circle', {cx:X(projHi), cy:Y(total), r:3.5, fill:'var(--card)', stroke:'var(--ink-3)', 'stroke-width':1.5}));
+  }
+  if(proj){
+    s.append(sv('path', {d:`M${X(ts[ts.length-1])},${Y(ts.length)}L${X(proj)},${Y(total)}`, fill:'none', stroke:'var(--ink-3)', 'stroke-width':2, 'stroke-dasharray':'5 4'}));
+    s.append(sv('circle', {cx:X(proj), cy:Y(total), r:4.5, fill:'var(--card)', stroke:'var(--ink-3)', 'stroke-width':2}));
+  }
+  const last = ts[ts.length-1];
+  s.append(sv('circle', {cx:X(last), cy:Y(ts.length), r:4.5, fill:'var(--ink)', stroke:'var(--card)', 'stroke-width':2}));
+  // hover targets (every point)
+  ts.forEach((t,i)=>{
+    const c = sv('circle', {cx:X(t), cy:Y(i+1), r:7, fill:'transparent'});
+    c.setAttribute('data-tip', `${i+1} of ${total} ${unit}\n${fmtT(new Date(t))}`);
+    s.append(c);
+  });
+  host.append(s);
+  if(noteEl){
+    noteEl.textContent = proj
+      ? (projHi ? `Dashed lines: the earliest projection (${fmtT(new Date(proj))}, larger samples cost no more than those run so far) and the latest (${fmtT(new Date(projHi))}, run time grows in proportion to N). The real finish will most likely fall between them.`
+        : `Dashed line: rough projection to ${fmtT(new Date(proj))}, from the recent pace${unit==='conditions'?' scaled by condition size (larger conditions come later)':''}. Treat it as a ballpark.`)
+      : (late.length ? `Condition${late.length>1?'s':''} ${late.map(x=>x.id).join(', ')} ${late.length>1?'were':'was'} written again later (${late.map(x=>fmtT(dt(x.t))).join(', ')}); ${late.length>1?'they are':'it is'} plotted at the finish of condition ${total}, ${fmtT(new Date(cap))}.` : '');
+  }
+}
+timeline($('#s01-time'), D.s01.items, D.s01.total, D.s01.eta_hours, $('#s01-note'), 'conditions');
+timeline($('#s02-time'), D.s02.items.filter(x=>x.t), D.s02.total, D.s02.eta_hours, $('#s02-note'), 'conditions');
+if(D.s02.done < 2) $('#s02-timecard').style.display = 'none';
+timeline($('#s03-time'), D.s03.items, D.s03.total, D.s03.eta_hours, $('#s03-note'), 'runs', D.s03.eta_upper_hours);
+if(D.s03.done < 2) $('#s03-time').closest('.card').style.display = 'none';
+
+// ---- results -------------------------------------------------------------
+const body = $('#s04-body');
+const NL = D.design.N_levels;
+const nLab = n => n >= 1000 ? (n/1000)+'k' : String(n);
+
+function legend(methods){
+  const k = el('div', {class:'key'});
+  methods.forEach(mk=>{
+    const m = M[mk];
+    const s = sv('svg', {viewBox:'0 0 14 14'}); s.append(sv('path', {d:shapePath(m.shape,7,7,4.2), fill:m.col}));
+    const sp = el('span'); sp.append(s, document.createTextNode(vname(mk))); k.append(sp);
+  });
+  return k;
+}
+function ghost(title, desc){ return el('div', {class:'ghost', style:'margin-top:14px'}, [el('b', {text:title}), document.createTextNode(desc)]); }
+
+if(!R.available){
+  $('#s04-lede').textContent = 'Nothing to show yet. When script 03 writes its first result files, this section fills in with the same exhibits as the preprint.';
+  body.append(
+    ghost('Table 1 · Parallel analysis × factor scores', 'PApca, PApaf (psych) and PApaf (SMC), each crossed with Bartlett, ten Berge and Thurstone scores. The best PApca and best PApaf variant are the ones carried into Tables 2–3 and the figures.'),
+    ghost('Table 2 · Overall first order recovery', 'Accuracy and ARI for all eight methods, broken down by population error and overlapping dimensions.'),
+    ghost('Table 3 · Overall second order recovery', 'Accuracy and ARI at the higher-order level for the same methods, broken down by population error and overlapping dimensions.'),
+    ghost('Figure 3 · First order accuracy and structural recovery', 'By sample size, number of higher-order factors and first-order factors per higher-order factor.'),
+    ghost('Figure 4 · Second order accuracy and structural recovery', 'Same layout as Figure 3 for the higher-order level.'),
+    ghost('Figure 5 · Worst and best accuracy by design factor', 'The range of accuracy across the levels of each manipulated factor, for first and second order.'),
+    ghost('Figure 6 · Most challenging condition combination', 'Overlap (O), few variables (V), weak first-order loadings (F) and strong second-order loadings (S), alone and in combination.')
+  );
+} else {
+  const done = D.s03.done, tot = D.s03.total;
+  $('#s04-lede').textContent = 'Means over replicates, computed from the result files written so far.';
+  if(done < tot){
+    body.append(el('div', {class:'banner', text:
+      `Partial results: ${fInt(done)} of ${fInt(tot)} runs finished. Sample sizes covered so far: ${[].concat(R.N_seen||[]).map(fInt).join(', ')}. ` +
+      `Pooled numbers (Tables 1–3, Figure 5, Figure 6) average only over what is finished, so they will shift as larger sample sizes are added.`}));
+  }
+
+  // ---- choose the best PApca and best PApaf variant ----------------------
+  const poolMean = (rows, key) => { const n = rows.reduce((q,r)=>q+(r[key+'_n']||0),0); return n ? rows.reduce((q,r)=>q+r[key+'_mean']*(r[key+'_n']||0),0)/n : null; };
+  const pooled = id => { const sel = R.table1.filter(r=>r.METHOD===id); return sel.length ? {la:poolMean(sel,'l_acc'), lr:poolMean(sel,'l_ari'), ha:poolMean(sel,'h_acc'), hr:poolMean(sel,'h_ari')} : null; };
+  // score = mean of first and second order accuracy over everything finished (ARI breaks ties)
+  const rank = id => { const p = pooled(id); if(!p) return -1; const m = (a,b)=>[a,b].filter(x=>x!=null); const avg = v => v.length ? v.reduce((a,b)=>a+b,0)/v.length : 0; return avg(m(p.la,p.ha)) + avg(m(p.lr,p.hr))*1e-3; };
+  const bestOf = ids => ids.map(id=>[id,rank(id)]).filter(x=>x[1]>=0).sort((a,b)=>b[1]-a[1]).map(x=>x[0])[0] || null;
+  const idsFor = fams => fams.flatMap(f=>SCORE_TYPES.map(sc=>f+'_'+sc[0]));
+  const selPCA = bestOf(idsFor(['pca'])), selPAF = bestOf(idsFor(['paf_psych','paf_smc']));
+  if(selPCA) M[selPCA] = {k:selPCA, name:'Parallel Analysis (PCA)', short:'PA (PCA)', col:'var(--pca)', shape:'triangle', sel:paName(selPCA)};
+  if(selPAF) M[selPAF] = {k:selPAF, name:'Parallel Analysis (PAF)', short:'PA (PAF)', col:'var(--paf)', shape:'diamond', sel:paName(selPAF)};
+  const present = new Set(R.table1.map(r=>r.METHOD));
+  METHODS = METHODS.map(m => m.k==='pca' ? (selPCA?M[selPCA]:null) : m.k==='paf' ? (selPAF?M[selPAF]:null) : m)
+    .filter(m => m && present.has(m.k));
+  if(present.has('ekc')){ const i = METHODS.findIndex(m=>m.k==='map'); METHODS.splice(i<0?METHODS.length:i+1, 0, {k:'ekc', name:'EKC', short:'EKC', col:'var(--ink-3)', shape:'circle'}); }
+  FOCAL = ['prism','lower_louvain',selPAF,selPCA].filter(Boolean);
+
+  // ---- generic table: methods x (overlap x error x accuracy/ARI) ------------
+  function metricTable(host, list, pre, skew){
+    const rows = R.table1;
+    const get = (id, ov, er, key) => {
+      const sel = rows.filter(r=>r.METHOD===id && r.Overlap===ov && r.Error===er && (skew==='all' || r.SKEW===skew));
+      if(!sel.length) return null;
+      const n = sel.reduce((a,r)=>a+(r[pre+'_'+key+'_n']||0),0);
+      if(!n) return null;
+      return {m: sel.reduce((a,r)=>a+r[pre+'_'+key+'_mean']*(r[pre+'_'+key+'_n']||0),0)/n, n, se: sel.length===1 ? sel[0][pre+'_'+key+'_se'] : null};
+    };
+    const cols = [];
+    [false,true].forEach(ov=>[false,true].forEach(er=>['acc','ari'].forEach(k=>cols.push({ov,er,k}))));
+    const best = cols.map(c=>Math.max(...list.map(m=>{const g=get(m.id,c.ov,c.er,c.k); return g?g.m:-Infinity;})));
+    let h = '<table class="t1"><thead><tr class="top"><th class="l" rowspan="3" style="vertical-align:bottom">Method</th>';
+    h += '<th colspan="4">Overlap absent</th><th colspan="4" class="gsep">Overlap present</th></tr><tr class="top">';
+    [0,1].forEach(()=>{ h += '<th colspan="2">Error absent</th><th colspan="2" class="gsep">Error present</th>'; });
+    h += '</tr><tr>';
+    cols.forEach((c,i)=>{ h += `<th class="${i%4===0?'gsep':''}">${c.k==='acc'?'Accuracy':'ARI'}</th>`; });
+    h += '</tr></thead><tbody>';
+    list.forEach((m,ri)=>{
+      const newGrp = ri>0 && m.grp && list[ri-1].grp!==m.grp;
+      h += `<tr${newGrp?' class="grpstart"':''}><td class="l"><span class="dot" style="background:${m.col}"></span>${m.name}${m.badge?` <span class="badge">${m.badge}</span>`:''}</td>`;
+      cols.forEach((c,i)=>{
+        const g = get(m.id,c.ov,c.er,c.k);
+        const isBest = g && Math.abs(g.m-best[i])<5e-6;
+        const tipTxt = g ? `${m.name}\n${c.k==='acc'?'Accuracy':'ARI'}: ${f3(g.m)}${g.se!=null?' ± '+g.se.toFixed(4):''}\n${fInt(g.n)} replicates` : '';
+        h += `<td class="${isBest?'best':''} ${i%4===0?'gsep':''}" ${g?`data-tip="${tipTxt}"`:''}>${g?f3(g.m):'—'}</td>`;
+      });
+      h += '</tr>';
+    });
+    host.innerHTML = h + '</tbody></table>';
+  }
+  function segment(items, initial, onPick){
+    const box = el('div', {class:'seg', role:'group'});
+    items.forEach(([k,l])=>{
+      const b = el('button', {type:'button', 'aria-pressed': k===initial, text:l});
+      b.addEventListener('click', ()=>{ [...box.children].forEach(x=>x.setAttribute('aria-pressed', x===b)); onPick(k); });
+      box.append(b);
+    });
+    return box;
+  }
+  const SKEWS = [['all','All skew'],['moderate','Moderate skew'],['extreme','Extreme skew']];
+
+  // Table 1: parallel analysis x factor scores
+  body.append(el('h3', {text:'Table 1 · Parallel analysis crossed with factor score type'}));
+  body.append(el('p', {class:'note', text:'Each parallel analysis variant (PApca, PApaf with psych-style eigenvalues, PApaf with SMC) is combined with each type of factor score used to estimate the second order level. First order results do not depend on the score type, so the three score rows are identical at first order; the choice of scores only matters at second order. “Used in Tables 2–3” marks the best PCA and best PAF variant.'}));
+  let skew2 = 'all', order2 = 'h';
+  const tw2 = el('div', {class:'tablewrap card', style:'margin-top:10px;padding:8px'});
+  const list2 = PA_FAMS.flatMap(f=>SCORE_TYPES.map(sc=>{
+    const id = f[0]+'_'+sc[0];
+    return {id, name: f[1]+' · '+sc[1], col: f[2], grp: f[0], badge: (id===selPCA||id===selPAF) ? 'used in Tables 2–3' : null};
+  })).filter(m=>present.has(m.id));
+  const draw2 = () => metricTable(tw2, list2, order2, skew2);
+  const ctl2 = el('div', {style:'display:flex;flex-wrap:wrap;gap:8px'});
+  ctl2.append(segment([['h','Second order'],['l','First order']], order2, k=>{ order2=k; draw2(); }), segment(SKEWS, skew2, k=>{ skew2=k; draw2(); }));
+  if(list2.length){ body.append(ctl2, tw2); draw2(); } else { body.append(ghost('Waiting on parallel analysis results', 'No parallel analysis variants have been written yet.')); }
+
+  // Table 2 (overall)
+  body.append(el('h3', {text:'Table 2 · Overall first order recovery by overlap and population error'}));
+  body.append(el('p', {class:'note', text:'Accuracy is the share of replicates where the method found the exact number of first order factors. ARI is the adjusted Rand index of the item assignments (Omega index when dimensions overlap). Bold = best method in each column. '
+    + (selPCA||selPAF ? 'The parallel analysis rows are the best-performing variant of each family (mean of first and second order accuracy over all finished runs): ' + [selPAF&&'PAF = '+paName(selPAF), selPCA&&'PCA = '+paName(selPCA)].filter(Boolean).join('; ') + '. All variants are in Table 1.' : '')}));
+  let skew1 = 'all';
+  const tw = el('div', {class:'tablewrap card', style:'margin-top:10px;padding:8px'});
+  const draw1 = () => metricTable(tw, METHODS.map(m=>({id:m.k, name:m.name, col:m.col, badge: m.sel ? m.sel.replace(' scores','') : null})), 'l', skew1);
+  body.append(segment(SKEWS, skew1, k=>{ skew1=k; draw1(); }), tw); draw1();
+
+  // Table 3 (overall, second order)
+  body.append(el('h3', {text:'Table 3 · Overall second order recovery by overlap and population error'}));
+  body.append(el('p', {class:'note', text:'Same layout as Table 2 for the higher-order level: accuracy is the share of replicates where the method found the exact number of higher-order factors, and ARI compares the higher-order assignments of the first-order factors. With a single higher-order factor there is no second-order partition to compare, so those conditions count toward accuracy only and the ARI columns average over conditions with two or more higher-order factors. Methods that do not estimate a second order level show a dash. The parallel analysis rows use the same variants as Table 2, so their score type is the one shown in the tag; the other score types are in Table 1.'}));
+  let skew3 = 'all';
+  const tw3 = el('div', {class:'tablewrap card', style:'margin-top:10px;padding:8px'});
+  const draw3 = () => metricTable(tw3, METHODS.map(m=>({id:m.k, name:m.name, col:m.col, badge: m.sel ? m.sel.replace(' scores','') : null})), 'h', skew3);
+  body.append(segment(SKEWS, skew3, k=>{ skew3=k; draw3(); }), tw3); draw3();
+
+  // Figures 3 and 4
+  function smallMultiples(order, title, sub){
+    body.append(el('h3', {text:title}), el('p', {class:'note', text:sub}), legend(FOCAL));
+    const pre = order==='l' ? 'l' : 'h';
+    const rows = R.fig34.filter(r=>FOCAL.includes(r.METHOD));
+    const combos = [...new Set(rows.map(r=>r.HighF+'|'+r.LowF))].map(s=>s.split('|').map(Number))
+      .sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    const wrap = el('div', {class:'sm'});
+    combos.forEach(([hf, lf])=>{
+      const card = el('div', {class:'card p'});
+      card.append(el('div', {class:'ph', text:`${hf} higher · ${lf===7?'varied':lf} lower`}));
+      [['acc','Accuracy'],['ari','ω']].forEach(([mk, ml])=>{
+        const W=150,H=100,l=22,r=6,t=6,b=16;
+        const s = sv('svg', {class:'chart', viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':`${ml}, ${hf} higher-order, ${lf} lower-order factors`});
+        const Y = v => t + (1-v)*(H-t-b), X = i => l + (NL.length===1?0.5:i/(NL.length-1))*(W-l-r);
+        [0,.5,1].forEach(v=>{ s.append(sv('line',{x1:l,x2:W-r,y1:Y(v),y2:Y(v),class:'gl'})); s.append(sv('text',{x:l-4,y:Y(v)+3,'text-anchor':'end',text:v===0.5?'.5':String(v), style:'font-size:9px'})); });
+        NL.forEach((n,i)=>s.append(sv('text',{x:X(i),y:H-4,'text-anchor':'middle',text:nLab(n),style:'font-size:9px'})));
+        FOCAL.forEach(mk2=>{
+          const pts = NL.map((n,i)=>{
+            const row = rows.find(q=>q.METHOD===mk2&&q.HighF===hf&&q.LowF===lf&&q.N===n);
+            // With one higher-order factor there is no second-order partition to compare, so ω equals accuracy
+            const key = (row && pre==='h' && mk==='ari' && hf===1 && row.h_ari_mean==null) ? 'h_acc' : `${pre}_${mk}`;
+            const v = row ? row[key+'_mean'] : null;
+            return v==null ? null : {i,n,v,se:row[key+'_se'],cnt:row[key+'_n']};
+          }).filter(Boolean);
+          if(!pts.length) return;
+          s.append(sv('path',{d:pts.map((p,j)=>(j?'L':'M')+X(p.i)+','+Y(p.v)).join(''), fill:'none', stroke:M[mk2].col, 'stroke-width':1.6, opacity:.75}));
+          pts.forEach(p=>s.append(marker(M[mk2], X(p.i), Y(p.v), 2.8, `${vname(mk2)}\nN = ${fInt(p.n)} · ${hf} higher, ${lf===7?'varied':lf} lower\n${ml}: ${f3(p.v)}${p.se==null?'':' ± '+p.se.toFixed(4)}\n${fInt(p.cnt)} replicates`)));
+        });
+        card.append(s);
+      });
+      wrap.append(card);
+    });
+    body.append(wrap);
+  }
+  smallMultiples('l', 'Figure 3 · First order accuracy and structural recovery', 'Top row of each panel: exact-dimensionality accuracy. Bottom row: ω (ARI). Panels are the number of higher-order factors and the first-order factors per higher-order factor; x-axis is sample size. A single higher-order factor is equivalent to a correlated factors model.');
+  smallMultiples('h', 'Figure 4 · Second order accuracy and structural recovery', 'Same layout for the higher-order level. With one higher-order factor, ω equals accuracy.');
+
+  // Figure 5
+  body.append(el('h3', {text:'Figure 5 · Worst and best dimensionality accuracy by design factor'}),
+    el('p', {class:'note', text:'For each design factor, the dot at the left end is the method’s accuracy at that factor’s worst level and the dot at the right end is at its best level (each averaged over everything else). A short bar means the method is robust to that factor.'}),
+    legend(FOCAL));
+  const FACT = [['N','Sample size'],['SKEW','Skew'],['LowV','Variables per first order factor'],['LowL','First order loading size'],['LowF','First order factors per second order factor (7 = varied)'],['HighL','Second order loading size'],['HighF','Number of second order factors'],['HighC','Second order factor correlation'],['Overlap','Overlapping items'],['Error','Population error']];
+  const fc = el('div', {class:'card'});
+  const W5=980, rowH=44, ml5=210, gap=34, pw=(W5-ml5-gap-10)/2, top5=34, H5=top5+FACT.length*rowH+30;
+  const all5 = []; ['l_acc','h_acc'].forEach(k=>R.fig5.forEach(r=>{ if(FOCAL.includes(r.METHOD)&&r[k+'_mean']!=null) all5.push(r[k+'_mean']); }));
+  const dmin = Math.min(0.2, Math.floor(Math.min(...all5)*10)/10);
+  const s5 = sv('svg', {class:'chart', viewBox:`0 0 ${W5} ${H5}`, role:'img', 'aria-label':'Worst and best accuracy by design factor'});
+  FACT.forEach(([k,lab],i)=>{
+    if(i%2===1) s5.append(sv('rect',{x:0,y:top5+i*rowH,width:W5,height:rowH,fill:'var(--band)'}));
+    const words = lab.length>34 ? [lab.slice(0, lab.lastIndexOf(' ',34)), lab.slice(lab.lastIndexOf(' ',34)+1)] : [lab];
+    words.forEach((w,j)=>s5.append(sv('text',{x:ml5-12,y:top5+i*rowH+rowH/2+4+(words.length>1?(j?7:-7):0),'text-anchor':'end',text:w,class:'strong',style:'font-size:12px'})));
+  });
+  [['l_acc','First order accuracy',ml5],['h_acc','Second order accuracy',ml5+pw+gap]].forEach(([key,title,x0])=>{
+    const X = v => x0 + (v-dmin)/(1-dmin)*pw;
+    s5.append(sv('text',{x:x0+pw/2,y:16,'text-anchor':'middle',text:title,class:'strong',style:'font-size:13px;font-weight:600'}));
+    for(let v=Math.ceil(dmin*10)/10; v<=1.0001; v+=0.1){
+      s5.append(sv('line',{x1:X(v),x2:X(v),y1:top5,y2:top5+FACT.length*rowH,class:'gl'}));
+      s5.append(sv('text',{x:X(v),y:top5+FACT.length*rowH+16,'text-anchor':'middle',text:v.toFixed(1),style:'font-size:10px'}));
+    }
+    s5.append(sv('line',{x1:x0,x2:x0+pw,y1:top5+FACT.length*rowH,y2:top5+FACT.length*rowH,class:'ax'}));
+    FACT.forEach(([k,lab],i)=>{
+      FOCAL.forEach((mk,j)=>{
+        const lv = R.fig5.filter(r=>r.METHOD===mk && r.factor===k && r[key+'_mean']!=null);
+        if(lv.length<2) return;
+        const lo = lv.reduce((a,b)=>b[key+'_mean']<a[key+'_mean']?b:a), hi = lv.reduce((a,b)=>b[key+'_mean']>a[key+'_mean']?b:a);
+        const y = top5+i*rowH+8+j*(rowH-16)/3;
+        s5.append(sv('line',{x1:X(lo[key+'_mean']),x2:X(hi[key+'_mean']),y1:y,y2:y,stroke:M[mk].col,'stroke-width':2.2,'stroke-linecap':'round',opacity:.5}));
+        const lvl = v => ({'TRUE':'present','FALSE':'absent'}[v] || v);
+        s5.append(marker(M[mk], X(lo[key+'_mean']), y, 3.6, `${vname(mk)} · ${lab}\nWorst: ${lvl(lo.level)} → ${f3(lo[key+'_mean'])}\nBest: ${lvl(hi.level)} → ${f3(hi[key+'_mean'])}`, true));
+        s5.append(marker(M[mk], X(hi[key+'_mean']), y, 3.6, `${vname(mk)} · ${lab}\nWorst: ${lvl(lo.level)} → ${f3(lo[key+'_mean'])}\nBest: ${lvl(hi.level)} → ${f3(hi[key+'_mean'])}`, false));
+      });
+    });
+  });
+  fc.append(s5, el('div', {class:'legend'}, [el('span', {text:'Hollow marker = worst level · filled marker = best level'})]));
+  body.append(fc);
+
+  // Figure 6
+  body.append(el('h3', {text:'Figure 6 · Most challenging condition combinations'}),
+    el('p', {class:'note', text:'O = overlapping items present, V = 5 variables per first order factor, F = first order loadings 0.50, S = second order loadings 0.70. Each x position is a combination where exactly those factors are adverse and the others are at their favorable level. Top pair: first order accuracy; bottom pair: second order accuracy; within each pair, all sample sizes below 10,000 versus N = 10,000.'}),
+    legend(FOCAL));
+  const SUB = ['None','O','V','F','S','OV','OF','OS','VF','VS','FS','OVF','OVS','OFS','VFS','OVFS'];
+  const fl = s => ({O:s.includes('O'), V:s.includes('V'), F:s.includes('F'), S:s.includes('S')});
+  const panels = [['l_acc','First order accuracy',false,'All other sample sizes'],['l_acc','First order accuracy',true,'N = 10,000'],['h_acc','Second order accuracy',false,'All other sample sizes'],['h_acc','Second order accuracy',true,'N = 10,000']];
+  const c6 = el('div', {class:'card'});
+  panels.forEach(([key,ttl,big,sub],pi)=>{
+    const W=980,H=190,l=44,r=20,t=22,b=30;
+    const X = i => l + (i+0.5)/SUB.length*(W-l-r), Y = v => t+(1-v)*(H-t-b);
+    const s = sv('svg',{class:'chart',viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':`${ttl}, ${sub}`, style: pi===2?'margin-top:10px':''});
+    s.append(sv('text',{x:l,y:13,text:`${ttl} · ${sub}`,class:'strong',style:'font-size:12px;font-weight:600'}));
+    SUB.forEach((nm,i)=>{
+      const size = nm==='None'?0:nm.length;
+      if(size===1||size===3) s.append(sv('rect',{x:X(i)-(W-l-r)/SUB.length/2,y:t,width:(W-l-r)/SUB.length,height:H-t-b,fill:'var(--band)'}));
+      s.append(sv('text',{x:X(i),y:H-12,'text-anchor':'middle',text:nm==='None'?'None':nm,style:'font-size:11px'}));
+    });
+    [0,.25,.5,.75,1].forEach(v=>{ s.append(sv('line',{x1:l,x2:W-r,y1:Y(v),y2:Y(v),class:'gl'})); s.append(sv('text',{x:l-6,y:Y(v)+4,'text-anchor':'end',text:v.toFixed(2)})); });
+    let any = false;
+    FOCAL.forEach(mk=>{
+      const pts = SUB.map((nm,i)=>{
+        const f = fl(nm);
+        const row = R.fig6.find(q=>q.METHOD===mk&&q.O===f.O&&q.V===f.V&&q.F===f.F&&q.S===f.S&&q.big===big);
+        return row && row[key+'_mean']!=null ? {i,nm,v:row[key+'_mean'],n:row[key+'_n']} : null;
+      }).filter(Boolean);
+      if(!pts.length) return; any = true;
+      s.append(sv('path',{d:pts.map((p,j)=>(j?'L':'M')+X(p.i)+','+Y(p.v)).join(''),fill:'none',stroke:M[mk].col,'stroke-width':1.8,opacity:.6}));
+      pts.forEach(p=>s.append(marker(M[mk],X(p.i),Y(p.v),3.6,`${vname(mk)}\n${p.nm==='None'?'All other conditions':p.nm}\n${ttl}: ${f3(p.v)}\n${fInt(p.n)} replicates`)));
+    });
+    if(!any) s.append(sv('text',{x:(W+l-r)/2,y:H/2,'text-anchor':'middle',text:big?'Waiting on N = 10,000':'No results yet',style:'font-size:13px'}));
+    c6.append(s);
+  });
+  body.append(c6);
+}
+})();
+</script>
+</body>
+</html>

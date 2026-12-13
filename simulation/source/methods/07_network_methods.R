@@ -56,6 +56,16 @@ composite_correlations <- function(R, loadings)
 # Compile
 composite_correlations <- cmpfun(composite_correlations)
 
+# Unidimensional check ----
+# Updated 08.12.2026
+unidimensional <- function(R, N)
+{
+  return(EGAnet:::unique_length(community.unidimensional(R, n = N, resolution = 0.95)))
+}
+
+# Compile
+unidimensional <- cmpfun(unidimensional)
+
 # Lower order Louvain (hierEGA) ----
 # Lower order communities from consensus Louvain; second order structure
 # from EGA on the correlations among the lower order composites
@@ -63,7 +73,7 @@ composite_correlations <- cmpfun(composite_correlations)
 # `status` describes the second order outcome: `no_lower_order`,
 # `unidimensional_lower`, `higher_ega_no_dimensions`,
 # `higher_equals_lower_dimensions`, or `estimated`
-# Updated 08.12.2026
+# Updated 13.12.2026
 lower_order_louvain <- function(network, R, N, variables)
 {
 
@@ -108,7 +118,7 @@ lower_order_louvain <- function(network, R, N, variables)
         ega_lower_louvain_higher <- NA
         ega_lower_louvain_status <- "higher_ega_no_dimensions"
 
-      }else if(ega_lower_louvain_ega$n.dim == 1){
+      }else if(unidimensional(ega_lower_louvain_R, N) == 1){
 
         ega_lower_louvain_higher <- network_loadings(
           ega_lower_louvain_ega$network,
@@ -118,11 +128,28 @@ lower_order_louvain <- function(network, R, N, variables)
 
       }else{
 
-        ega_lower_louvain_higher <- network_loadings(
-          ega_lower_louvain_ega$network,
-          community.consensus(ega_lower_louvain_ega$network, order = "higher"),
-          colnames(ega_lower_louvain_ega$network)
+        # Higher order communities from consensus Louvain
+        ega_lower_louvain_higher_wc <- community.consensus(
+          ega_lower_louvain_ega$network, order = "higher"
         )
+
+        # Check for no dimensions (all `NA` membership makes
+        # `net.loads` fail so treat as no higher order dimensions)
+        if(EGAnet:::unique_length(ega_lower_louvain_higher_wc) == 0){
+
+          # Send back missing
+          ega_lower_louvain_higher <- NA
+          ega_lower_louvain_status <- "higher_ega_no_dimensions"
+
+        }else{
+
+          ega_lower_louvain_higher <- network_loadings(
+            ega_lower_louvain_ega$network,
+            ega_lower_louvain_higher_wc,
+            colnames(ega_lower_louvain_ega$network)
+          )
+
+        }
 
       }
 
@@ -212,7 +239,7 @@ prism <- function(network, R, N, variables)
         ega_prism_higher <- NA
         ega_prism_status <- "higher_ega_no_dimensions"
 
-      }else if(ega_prism_ega$n.dim == 1){
+      }else if(unidimensional(ega_prism_R, N) == 1){
 
         ega_prism_higher <- network_loadings(
           ega_prism_ega$network,
@@ -222,11 +249,26 @@ prism <- function(network, R, N, variables)
 
       }else{
 
-        ega_prism_higher <- network_loadings(
-          ega_prism_ega$network,
-          community.prism(ega_prism_ega$network),
-          colnames(ega_prism_ega$network)
-        )
+        # Higher order communities from `community.prism`
+        ega_prism_higher_wc <- community.prism(ega_prism_ega$network)
+
+        # Check for no dimensions (all `NA` membership makes
+        # `net.loads` fail so treat as no higher order dimensions)
+        if(EGAnet:::unique_length(ega_prism_higher_wc) == 0){
+
+          # Send back missing
+          ega_prism_higher <- NA
+          ega_prism_status <- "higher_ega_no_dimensions"
+
+        }else{
+
+          ega_prism_higher <- network_loadings(
+            ega_prism_ega$network,
+            ega_prism_higher_wc,
+            colnames(ega_prism_ega$network)
+          )
+
+        }
 
       }
 

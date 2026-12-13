@@ -234,7 +234,13 @@ get_single_result <- cmpfun(get_single_result)
 # One row per method with its lower and higher order results; `PA` and
 # `SCORES` demarcate the parallel analysis variant and factor score type of
 # the parallel analysis methods (`NA` for all other methods)
-# Updated 08.12.2026
+#
+# Two sets of dimension counts are returned:
+#
+# - lower_estimated, higher_estimated: the number each method estimated
+# - lower_dimensions, higher_dimensions: the number of those dimensions with
+#   at least one variable assigned to it (from the memberships)
+# Updated 13.12.2026
 get_results <- function(simulated)
 {
 
@@ -263,6 +269,14 @@ get_results <- function(simulated)
   match_PA <- match(METHODS, PA_SCORE_METHODS$METHOD)
   results$PA <- PA_SCORE_METHODS$PA[match_PA]
   results$SCORES <- PA_SCORE_METHODS$SCORES[match_PA]
+
+  ## Add the number of dimensions estimated by each method
+  results$lower_estimated <- vapply(
+    methods$dimensions$lower[METHODS], as.numeric, numeric(1), USE.NAMES = FALSE
+  )
+  results$higher_estimated <- vapply(
+    methods$dimensions$higher[METHODS], as.numeric, numeric(1), USE.NAMES = FALSE
+  )
   attr(results, "timing") <- methods$timing
 
   # Return result

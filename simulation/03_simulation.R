@@ -60,8 +60,14 @@ n_digits <- latentFactoR:::digits(n_conditions) - 1
 # Set files
 FILES <- list.files("./conditions/")
 
+# Log of failed replicates (appended to across runs)
+failure_log <- "./failures.log"
+
 # Loop over sample sizes first so every condition (and condition structure)
 # finishes at the current N before moving on to the next N
+#
+# A condition is skipped at N when its result file already exists, so the
+# script can be restarted. Clear `./results/` after changing any method
 for(n in N){
 
   # Loop over conditions
@@ -77,6 +83,10 @@ for(n in N){
 
     # Condition row to attach (replicated once per method in `obtain_results`)
     condition_df <- condition
+
+    # Skip if already completed
+    result_file <- paste0("./results/N-", n, "_condition-", condition$number, ".RData")
+    if(file.exists(result_file)){next}
 
     # Load replicates
     load(paste0("./conditions/", FILES[i]))
@@ -147,6 +157,38 @@ for(n in N){
       }, mc.cores = 50, mc.preschedule = FALSE
     )
 
+    # Check for failed replicates: an error returns a "try-error" and a
+    # killed worker returns `NULL`
+    failed <- which(!vapply(result, is.data.frame, logical(1)))
+
+    # Log failures and save nothing, so the next run retries this condition
+    if(length(failed) > 0){
+
+      messages <- vapply(result[failed], function(x){
+        if(is.null(x)){
+          "no result returned (worker killed?)"
+        }else{
+          trimws(paste(x, collapse = " "))
+        }
+      }, character(1))
+      cat(
+        paste0(
+          format(Sys.time()), " | N = ", n, " | condition ", condition$number,
+          " | replicate ", failed, " | ", messages, "\n"
+        ),
+        file = failure_log, sep = "", append = TRUE
+      )
+      cat(paste0(
+        "\n N = ", n, ": condition ", condition$number, " had ", length(failed),
+        " failed replicate(s); see ", failure_log, "\n"
+      ))
+
+      rm(result)
+      gc(verbose = FALSE)
+      next
+
+    }
+
     # Obtain timing
     timing <- do.call(rbind, lapply(result, function(x){attributes(x)$timing}))
 
@@ -156,8 +198,10 @@ for(n in N){
     # Combine result
     result <- do.call(rbind.data.frame, result)
 
-    # Save result
-    save(result, file = paste0("./results/N-", n, "_condition-", condition$number, ".RData"))
+    # Save result (renamed once fully written so that an interrupted save is
+    # not mistaken for a completed condition)
+    save(result, file = paste0(result_file, ".tmp"))
+    file.rename(paste0(result_file, ".tmp"), result_file)
 
     # Remove result
     rm(result)
@@ -173,9 +217,21 @@ for(n in N){
 
 }
 
+# Every condition at every N must be present before combining
+expected <- paste0(
+  "N-", rep(N, each = length(FILES)), "_condition-",
+  latentFactoR:::format_integer(seq_along(FILES), n_digits), ".RData"
+)
+missing_files <- expected[!file.exists(paste0("./results/", expected))]
+if(length(missing_files) > 0){
+  stop(
+    length(missing_files), " result file(s) missing; see ", failure_log,
+    " and run this script again"
+  )
+}
+
 # Load results
-FILES <- list.files("./results/")
-results <- do.call(rbind.data.frame, lapply(FILES, function(file){
+results <- do.call(rbind.data.frame, lapply(expected, function(file){
   load(paste0("./results/", file))
   return(result)
 }))
@@ -184,8 +240,7 @@ results <- do.call(rbind.data.frame, lapply(FILES, function(file){
 save(results, file = "./results.RData")
 
 # Load results
-FILES <- list.files("./timing/")
-timing <- do.call(rbind.data.frame, lapply(FILES, function(file){
+timing <- do.call(rbind.data.frame, lapply(expected, function(file){
   load(paste0("./timing/", file))
   return(timing)
 }))

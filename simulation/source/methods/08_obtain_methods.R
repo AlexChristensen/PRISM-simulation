@@ -111,16 +111,9 @@ obtain_methods <- function(simulated)
     gcFirst = FALSE
   )
 
-  # Determine minimum and maximum to search between
-  k_range <- range(c(pa_lower, map_vss_lower))
-
   # Estimate lower order for maximum loading
   time_list$max_time <- system.time(
-    max_lower <- max_loading(
-      R, N,
-      min_k = max(1, k_range[1] - 2),
-      max_k = min(k_range[2] + 2, length(variables))
-    ),
+    max_lower <- max_loading(R, N, k_max),
     gcFirst = FALSE
   )
 

@@ -8,8 +8,9 @@ library(compiler)
 # Obtain results ----
 # Runs and times every method on each sample in `data_condition` at sample
 # size `n` and attaches the condition (`condition_df`, one row, repeated for
-# each method)
-# Updated 08.12.2026
+# each method). A method error is passed on to the caller with the structure
+# and sample size where it happened (the first failing data are also saved)
+# Updated 13.12.2026
 obtain_results <- function(data_condition, condition_structure, condition_df, n)
 {
 
@@ -32,8 +33,15 @@ obtain_results <- function(data_condition, condition_structure, condition_df, n)
 
       if(!file.exists("~/Desktop/bad_data.RData")){
         bad_data <- condition_structure[[k]]
-        save(bad_data, file = "~/Desktop/bad_data.RData")
+        # Failing to save must not hide the method error below
+        try(save(bad_data, file = "~/Desktop/bad_data.RData"), silent = TRUE)
       }
+
+      # Stop with the original error
+      stop(
+        "structure ", names(data_condition)[k], ", N = ", n, ": ", results,
+        call. = FALSE
+      )
 
     }
 

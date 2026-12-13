@@ -64,7 +64,7 @@ efa_custom <- function(
     lower_order_efa <- cache[[key]]
 
     # Check for Heywood case (communality at or above 1) at lower order
-    lower_heywood <- any(lower_order_efa$communality >= 1 - 1e-6, na.rm = TRUE)
+    lower_heywood <- any(lower_order_efa$communalities >= 1 - 1e-6, na.rm = TRUE)
 
     # Check for single dimension
     if(lower_order == 1){
@@ -137,7 +137,7 @@ efa_custom <- function(
           }else{
 
             # Check for Heywood cases (estimated but flagged)
-            higher_heywood <- any(higher_order_efa$communality >= 1 - 1e-6, na.rm = TRUE)
+            higher_heywood <- any(higher_order_efa$communalities >= 1 - 1e-6, na.rm = TRUE)
             status <- EGAnet:::swiftelse(
               lower_heywood & higher_heywood, "estimated_heywood_lower_and_higher",
               EGAnet:::swiftelse(

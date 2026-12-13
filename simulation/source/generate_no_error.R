@@ -66,15 +66,16 @@ cfi <- function(efa, S, nobs = 8.3e09)
     return(1 - ML / -log(det(S)))
   }
 
-  # Null model (already computed by psych::fa with n.obs = nobs)
-  chisq_null <- efa$null.chisq
-  df_null <- efa$null.dof
+  # Null model (independence model; same formulas as psych::fa with
+  # n.obs = nobs, computed here because `efa` does not contain them)
+  chisq_null <- ((nobs - 1) - (2 * p + 5) / 6) * -log(det(S))
+  df_null <- p * (p - 1) / 2
   null_value <- max(chisq_null - df_null, 0)
 
   # Chi-square: scale by N (Bartlett-corrected, matching psych::fa's own
   # convention for null.chisq), NOT by degrees of freedom
   chisq <- ML * ((nobs - 1) - (2 * p + 5) / 6 - (2 * k) / 3)
-  df <- efa$dof
+  df <- ((p - k)^2 - p - k) / 2 # model degrees of freedom
 
   # Return CFI
   return((null_value - max(chisq - df, 0)) / null_value)

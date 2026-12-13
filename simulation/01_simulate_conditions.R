@@ -103,5 +103,3 @@ for(i in seq_len(n_conditions)){
   cat(paste0("\r Run ", condition_number, " of ", n_conditions, " completed."))
 
 }
-
-3

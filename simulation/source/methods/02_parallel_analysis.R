@@ -75,10 +75,10 @@ pa_eigenvalues <- function(R, pa_methods, observed)
   # Principal axis factoring, same as psych::fa.parallel
   if("paf_psych" %in% pa_methods){
     eigenvalues$paf_psych <- EGAnet:::silent_call(
-      psych::fa(
-        r = R, nfactors = 1, rotate = "none", fm = "pa",
-        SMC = observed, warnings = FALSE
-      )$values
+      latentFactoR::efa(
+        data = R, factors = 1, method = "pa", rotation = "none",
+        smc = observed
+      )$eigenvalues
     )
   }
 
