@@ -165,53 +165,134 @@ total03 <- n_conditions * length(N_levels)
 # have not run yet are assumed to cost the same as the largest N seen, so until then the
 # total is a lower bound (`lower_bound`). `current_pass_hours` is the time left at the N
 # currently running.
+# Times that fall inside a stretch when script 03 was stopped (stuck at a sudo prompt)
+known_pauses <- as.POSIXct("2026-12-13 08:30:00")
+
+# PRISM and Lower Order Louvain were replaced by faster C versions after condition 220 at N = 500.
+# That run straddles the restart and counts as old; every run finished after it is "new speed".
+# Once any exist, the forecast is calibrated on those runs only (see `post` in eta03).
+switch_N <- 500L; switch_id <- id_from(220)
+
+# Compute time per run (CPU seconds summed over replicates) from a script 03 timing folder,
+# split into parallel analysis and everything else
+read_timing <- function(dir){
+  files <- list.files(dir, pattern = "^N-[0-9]+_condition-[0-9]+\\.RData$", full.names = TRUE)
+  if(!length(files)) return(NULL)
+  do.call(rbind, lapply(files, function(f){
+    e <- new.env()
+    if(inherits(try(load(f, envir = e), silent = TRUE), "try-error")) return(NULL)
+    is_pa <- grepl("^(pa|pca|paf)", colnames(e$timing))
+    data.frame(id = as.integer(sub(".*condition-([0-9]+).*", "\\1", basename(f))),
+               N = as.numeric(sub("^N-([0-9]+)_.*", "\\1", basename(f))),
+               pa = sum(e$timing[, is_pa], na.rm = TRUE), other = sum(e$timing[, !is_pa], na.rm = TRUE))
+  }))
+}
+
+# Estimate from the previous full run (initial/timing): take each condition's old cost at the same N
+# and scale it by how much more the finished runs of this study have cost than their old matches.
+# The previous design is this one without the varied (3-8) lower order factor level.
+eta_prior <- function(c03, seconds, todo){
+  old <- read_timing(file.path(sim_dir, "initial", "timing"))
+  new <- read_timing(file.path(sim_dir, "timing"))
+  if(is.null(old) || is.null(new)) return(NULL)
+  g <- expand.grid(LowV = c(5, 10), LowF = c(3, 5), LowL = c(.5, .7),
+                   HighF = c(1, 2, 4, 6), HighL = c(.5, .7), HighC = c(.1, .3, .5))
+  g <- g[!(g$HighF == 1 & g$HighC %in% c(.3, .5)),]
+  keys <- c("LowV", "LowF", "LowL", "HighF", "HighL", "HighC")
+  old <- cbind(old, g[old$id,])
+  # How cost rises with size in the old run, used to stretch LowF = 5 to the varied level (mean 5.5)
+  size <- old$LowV * old$LowF * old$HighF
+  b_pa <- coef(lm(log(old$pa) ~ log(size)))[[2]]; b_other <- coef(lm(log(old$other) ~ log(size)))[[2]]
+  match_old <- function(id, N){
+    d <- conditions[match(id, conditions$id), keys]; d$N <- N
+    varied <- d$LowF == 7; d$LowF[varied] <- 5
+    k <- match(do.call(paste, d[c(keys, "N")]), do.call(paste, old[c(keys, "N")]))
+    data.frame(pa = old$pa[k] * ifelse(varied, 1.1^b_pa, 1), other = old$other[k] * ifelse(varied, 1.1^b_other, 1))
+  }
+  # Finished runs that have both a current timing file and an old match
+  done <- data.frame(id = c03$id, N = c03$N, wall = seconds, stopped = c03$stopped, use = c03$use)
+  k <- match(paste(as.integer(done$id), done$N), paste(new$id, new$N))
+  done$pa <- new$pa[k]; done$other <- new$other[k]
+  m <- match_old(done$id, done$N); done$pa_old <- m$pa; done$other_old <- m$other
+  done$p <- conditions$p[match(done$id, conditions$id)]
+  cal <- done[done$use & !is.na(done$pa) & !is.na(done$pa_old),]
+  if(nrow(cal) < (if(any(!c03$use)) 1 else 5)) return(NULL)
+  other_ratio <- sum(cal$other) / sum(cal$other_old)
+  # Parallel analysis got relatively dearer as size grows; held flat beyond the sizes run so far
+  # (with fewer than 5 matched runs, as just after the C switch, one flat ratio instead of a fit)
+  if(nrow(cal) >= 5){
+    fit <- lm(log(pa / pa_old) ~ log(p), data = cal)
+    pa_ratio <- function(p) exp(predict(fit, data.frame(p = pmin(pmax(p, min(cal$p)), max(cal$p)))))
+  } else {
+    flat <- sum(cal$pa) / sum(cal$pa_old)
+    pa_ratio <- function(p) rep(flat, length(p))
+  }
+  # Replicate-seconds of compute done per second on the clock
+  timed <- done[done$use & !done$stopped & !is.na(done$wall) & !is.na(done$pa),]
+  speedup <- sum(timed$pa + timed$other) / sum(timed$wall)
+  t_old <- match_old(todo$id, todo$N)
+  per <- (other_ratio * t_old$other + pa_ratio(conditions$p[match(todo$id, conditions$id)]) * t_old$pa) / speedup
+  if(anyNA(per)) return(NULL)
+  list(seconds = per, other_ratio = other_ratio, pa_ratio = range(pa_ratio(cal$p)), speedup = speedup,
+       matched = nrow(cal))
+}
+
 eta03 <- function(c03){
-  none <- list(eta_hours = NA_real_, eta_upper_hours = NA_real_, current_pass_hours = NA_real_, lower_bound = FALSE, current_N = NA)
+  none <- list(eta_hours = NA_real_, current_pass_hours = NA_real_, current_N = NA,
+               left_same = NA, left_near = NA, pauses = 0)
   if(nrow(c03) < 3) return(none)
   c03 <- c03[order(c03$mtime),]
-  d <- data.frame(id = c03$id, N = c03$N, seconds = c(NA, as.numeric(diff(c03$mtime), units = "secs")))
-  d <- merge(d[!is.na(d$seconds) & d$seconds > 0,], conditions[, c("id", "p")], by = "id")
-  cur_N <- c03$N[which.max(c03$mtime)]
+  seconds <- c(NA, as.numeric(diff(c03$mtime), units = "secs"))
+  # A pause is not run time: charge that run the average of the runs before it
+  pauses <- 0; c03$stopped <- FALSE
+  for(k in seq_len(nrow(c03))[-1]){
+    if(any(known_pauses > c03$mtime[k - 1] & known_pauses < c03$mtime[k])){
+      seconds[k] <- mean(seconds[seq_len(k - 1)], na.rm = TRUE); pauses <- pauses + 1; c03$stopped[k] <- TRUE
+    }
+  }
+  # New-speed runs: finished after the switch run. Until one exists, all runs are used as before.
+  sw <- c03$mtime[c03$N == switch_N & c03$id == switch_id]
+  post <- if(length(sw)) c03$mtime > sw[1] else rep(FALSE, nrow(c03))
+  c03$use <- if(any(post)) post else rep(TRUE, nrow(c03))
+  ok <- !is.na(seconds) & seconds > 0 & c03$use
+  done_id <- c03$id[ok]; done_s <- seconds[ok]
+
+  # Time per run for every condition, pooled over sample sizes, from the most similar finished runs:
+  # the same condition, else the same size (LowV, LowF, HighF), else the nearest size
+  size <- paste(conditions$LowV, conditions$LowF, conditions$HighF)
+  by_id <- tapply(done_s, done_id, mean)
+  done_size <- size[match(done_id, conditions$id)]
+  by_size <- tapply(done_s, done_size, mean)
+  size_p <- conditions$p[match(names(by_size), size)]
+  per <- vapply(seq_len(nrow(conditions)), function(k){
+    if(conditions$id[k] %in% names(by_id)) return(by_id[[as.character(conditions$id[k])]])
+    if(size[k] %in% names(by_size)) return(by_size[[size[k]]])
+    gap <- abs(log(size_p) - log(conditions$p[k]))
+    mean(by_size[gap == min(gap)])
+  }, numeric(1))
+  similar <- conditions$id %in% names(by_id) | size %in% names(by_size)
+
+  cur_N <- c03$N[nrow(c03)]
   todo <- expand.grid(id = conditions$id, N = N_levels, stringsAsFactors = FALSE)
   todo <- todo[!paste(todo$id, todo$N) %in% paste(c03$id, c03$N),]
-  if(!nrow(todo)) return(list(eta_hours = 0, eta_upper_hours = 0, current_pass_hours = 0, lower_bound = FALSE, current_N = cur_N))
-  todo$p <- conditions$p[match(todo$id, conditions$id)]
-  seen_N <- sort(unique(d$N))
-  usable_N <- seen_N[sapply(seen_N, function(n) sum(d$N == n) >= 5)]
-  fit <- NULL; uses_N <- FALSE
-  if(nrow(d) >= 10){
-    if(length(usable_N) >= 2){
-      fit <- try(lm(log(seconds) ~ log(p) + log(N), data = d[d$N %in% usable_N,]), silent = TRUE); uses_N <- TRUE
-    } else fit <- try(lm(log(seconds) ~ log(p), data = d), silent = TRUE)
-    if(inherits(fit, "try-error")) fit <- NULL
+  k <- match(todo$id, conditions$id)
+  prior <- if(nrow(todo)) eta_prior(c03, seconds, todo)
+  if(!is.null(prior)){
+    return(list(eta_hours = sum(prior$seconds) / 3600, current_pass_hours = sum(prior$seconds[todo$N == cur_N]) / 3600,
+                current_N = cur_N, left_same = NA, left_near = NA, pauses = pauses, method = "prior",
+                other_ratio = round(prior$other_ratio, 1), pa_ratio_lo = round(prior$pa_ratio[1], 1),
+                pa_ratio_hi = round(prior$pa_ratio[2], 1), matched = prior$matched, post_n = sum(post)))
   }
-  if(is.null(fit)){
-    # Not enough to model: recent average duration
-    per <- mean(tail(d$seconds, 20)) / 3600
-    # Upper figure: cost grows in proportion to N beyond the N seen so far
-    up <- sum(per * pmax(1, todo$N / max(seen_N)))
-    lb <- length(seen_N) < length(N_levels)
-    return(list(eta_hours = nrow(todo) * per, eta_upper_hours = if(lb) up else nrow(todo) * per,
-                current_pass_hours = sum(todo$N == cur_N) * per, lower_bound = lb, current_N = cur_N))
-  }
-  newdata <- todo
-  if(uses_N){
-    # N levels not seen yet are priced at the largest N seen so far (no extrapolation)
-    newdata$N <- ifelse(newdata$N %in% usable_N, newdata$N, max(usable_N))
-    lower_bound <- any(!N_levels %in% usable_N)
-  } else lower_bound <- length(N_levels) > 1
-  pred <- exp(predict(fit, newdata = newdata)) * mean(exp(residuals(fit))) / 3600
-  ref_N <- if(uses_N) max(usable_N) else max(seen_N)
-  scale <- if(lower_bound) pmax(1, todo$N / ref_N) else 1
-  list(eta_hours = sum(pred), eta_upper_hours = sum(pred * scale), current_pass_hours = sum(pred[todo$N == cur_N]),
-       lower_bound = lower_bound, current_N = cur_N)
+  list(eta_hours = sum(per[k]) / 3600, current_pass_hours = sum(per[k][todo$N == cur_N]) / 3600,
+       current_N = cur_N, left_same = sum(similar[k]), left_near = sum(!similar[k]), pauses = pauses, post_n = sum(post))
 }
 e03 <- eta03(c03)
 s03 <- list(
   done = nrow(c03), total = total03,
   last_write = if(nrow(c03)) iso(max(c03$mtime)) else NULL,
   first_write = if(nrow(c03)) iso(min(c03$mtime)) else NULL,
-  eta_hours = e03$eta_hours, eta_upper_hours = e03$eta_upper_hours, eta_lower_bound = e03$lower_bound,
+  eta_hours = e03$eta_hours, left_same = e03$left_same, left_near = e03$left_near, pauses = e03$pauses, method = e03$method,
+  other_ratio = e03$other_ratio, pa_ratio_lo = e03$pa_ratio_lo, pa_ratio_hi = e03$pa_ratio_hi, matched = e03$matched, post_n = e03$post_n,
   current_N = e03$current_N, current_pass_hours = e03$current_pass_hours,
   per_N = lapply(N_levels, function(n) list(N = n, done = sum(c03$N == n), total = n_conditions)),
   items = data.frame(id = c03$id, N = c03$N, t = iso(c03$mtime))
@@ -267,7 +348,13 @@ summarize_file <- function(path){
   if(any(!ok)) message("  note: ", sum(!ok), " malformed row(s) skipped in ", basename(path))
   r <- r[ok, , drop = FALSE]
   for(v in c("N", "LowF", "HighF")) r[[v]] <- as.numeric(as.character(r[[v]]))
-  r$LOWER_CORRECT <- as.numeric(r$LOWER_CORRECT); r$HIGHER_CORRECT <- as.numeric(r$HIGHER_CORRECT)
+  # Accuracy scores the number of dimensions each method estimated (`*_estimated`),
+  # not the number left with an item assigned (`*_dimensions`, which is what the
+  # LOWER_CORRECT / HIGHER_CORRECT columns of script 03 use)
+  if(!all(c("lower_estimated", "higher_estimated") %in% names(r))) stop("no estimated counts in ", basename(path))
+  num <- function(x) as.numeric(as.character(x))
+  r$LOWER_CORRECT <- as.numeric(num(r$lower_estimated) == num(r$LOWER_FACTORS))
+  r$HIGHER_CORRECT <- as.numeric(num(r$higher_estimated) == r$HighF) # NA: no second order level
   r$Overlap <- as.logical(r$Overlap); r$Error <- as.logical(r$Error)
 
   # A) Table 1: method x overlap x error x skew
@@ -279,9 +366,9 @@ summarize_file <- function(path){
   # B) Figures 3-4: method x lower factors x higher factors x N
   B <- agg(f, c("METHOD", "LowF", "HighF", "N"))
 
-  # C) Figure 5: best / worst level of each design factor
+  # C) Figure 5 and the level heatmap: every method at each level of each design factor
   C <- bind_rows(lapply(design_factors, function(g){
-    a <- agg(f, c("METHOD", g)); a$factor <- g; a$level <- as.character(a[[g]]); a[[g]] <- NULL; a
+    a <- agg(r, c("METHOD", g)); a$factor <- g; a$level <- as.character(a[[g]]); a[[g]] <- NULL; a
   }))
 
   # D) Figure 6: adverse-condition combinations
@@ -289,14 +376,26 @@ summarize_file <- function(path){
   f$big <- f$N == 10000
   D <- agg(f, c("METHOD", "O", "V", "F", "S", "big"))
 
-  list(A = A, B = B, C = C, D = D)
+  # E) Error direction at each level: estimated minus true number of dimensions
+  # (counts in five bins plus the summed signed error for the bias)
+  err <- function(estimate, truth, level){
+    d <- estimate - truth
+    data.frame(METHOD = r$METHOD, level = level, under2 = d <= -2, under1 = d == -1,
+               exact = d == 0, over1 = d == 1, over2 = d >= 2, bias = d, total = 1)[!is.na(d),]
+  }
+  E <- bind_rows(
+    err(num(r$lower_estimated), num(r$LOWER_FACTORS), "first"),
+    err(num(r$higher_estimated), r$HighF, "second") # NA: no second order level
+  ) %>% group_by(METHOD, level) %>% summarize(across(everything(), sum), .groups = "drop") %>% as.data.frame()
+
+  list(A = A, B = B, C = C, D = D, E = E)
 }
 
 # Cache per-file summaries (key = name + size + mtime) so reruns only read new files
 cache <- if(file.exists(cache_file)) try(readRDS(cache_file), silent = TRUE) else list()
 if(inherits(cache, "try-error") || !is.list(cache)) cache <- list()
 if(nrow(c03)){
-  keys <- paste(c03$file, c03$size, as.numeric(c03$mtime))
+  keys <- paste("estimated-errors-levels", c03$file, c03$size, as.numeric(c03$mtime)) # first field = scoring rule
   # Skip files written in the last 5 seconds (may still be mid-write)
   settled <- as.numeric(difftime(now, c03$mtime, units = "secs")) > 5
   for(i in which(settled & !(keys %in% names(cache)))){
@@ -320,6 +419,7 @@ if(length(parts)){
     sub("^HIGHER_CORRECT", "h_acc", sub("^higher_ari", "h_ari", colnames(x))))))
   results$table1 <- rename(A); results$fig34 <- rename(B)
   results$fig5 <- rename(C); results$fig6 <- rename(D)
+  results$errors <- combine(lapply(parts, `[[`, "E"), c("METHOD", "level"))
 }
 
 #%%%%%%%%%%%%%%#

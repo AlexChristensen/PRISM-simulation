@@ -3,6 +3,10 @@
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#
 
 # Provide password
+system("sudo -v")
+system(sprintf(
+  "( while kill -0 %d 2>/dev/null; do sudo -n -v; sleep 60; done ) >/dev/null 2>&1 &",
+  Sys.getpid()))
 system("sudo sh -c 'echo 3 > /proc/sys/vm/drop_caches'")
 
 # Make sure environment has single threaded applications

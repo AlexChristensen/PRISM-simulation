@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PRISM Simulation Storyboard</title>
-<meta name="claude:search" content="A scrolling progress storyboard for a Monte Carlo simulation study of hierarchical factor recovery. It shows pipeline progress for three scripts (condition generation, data generation, simulation) as grids and timelines, then a method-comparison table and four results figures once results exist. Also known as a simulation progress dashboard or experiment tracker.">
+<meta name="claude:search" content="A scrolling progress storyboard for a Monte Carlo simulation study of hierarchical factor recovery. It shows pipeline progress for three scripts (condition generation, data generation, simulation) as grids and timelines, then method-comparison tables shaded as heat maps, a chart of how often each method finds too few or too many dimensions, and four results figures once results exist. Also known as a simulation progress dashboard or experiment tracker.">
 <style>
   :root {
     color-scheme: light;
@@ -94,6 +94,20 @@
   .badge { font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-left: 6px; }
   table.t1 td.best { font-weight: 700; color: var(--ink); }
   table.t1 td { color: var(--ink-2); }
+  /* heat tables */
+  table.t1.heat { border-collapse: separate; border-spacing: 2px; }
+  table.t1.heat td, table.t1.heat thead tr:last-child th { border-bottom: 0; }
+  table.t1.heat thead th { text-align: center; }
+  table.t1.heat thead th.l { text-align: left; }
+  table.t1.heat td.v { text-align: center; border-radius: 4px; color: var(--ink); min-width: 46px; padding: 6px 8px; background-clip: padding-box; }
+  table.t1.heat .gsep { border-left: 6px solid transparent; }
+  table.t1.heat tr.me td.l { font-weight: 800; color: var(--ink); }
+  table.t1.heat tr.grpstart td { border-top: 6px solid transparent; background-clip: padding-box; }
+  table.t1.heat tr.fac th { text-align:left; padding-top:14px; border-bottom:1px solid var(--line); }
+  /* error direction chart */
+  .errwrap { overflow-x: auto; }
+  .errwrap svg.chart { min-width: 640px; }
+  svg.chart.err text { font-size: 13px; }
   table.t1 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
   .seg button { font: inherit; font-size: 13px; padding: 5px 12px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
@@ -116,6 +130,7 @@
   .tip.show { opacity: 1; }
   footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
   code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--band); padding: 1px 5px; border-radius: 4px; }
+  table.estimands { min-width:640px } table.estimands th, table.estimands td { text-align:left; vertical-align:top; white-space:normal }
 </style>
 </head>
 <body>
@@ -161,6 +176,24 @@
   <section class="scene" id="s04">
     <h2><span class="step">04</span> Results</h2>
     <p class="lede" id="s04-lede"></p>
+    <h3>Estimands</h3>
+    <p class="note">What each method is trying to recover, and how the numbers below score it. The target is the generating structure of each replicate, at two levels.</p>
+    <div class="tablewrap card" style="margin-top:10px;padding:8px">
+      <table class="estimands">
+        <thead><tr><th>Estimand</th><th>True value</th><th>Estimate that is scored</th><th>Reported as</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Number of first order dimensions, K₁</th><td>First order factors generated: factors per second order factor × second order factors (3–48; differs between replicates when “varied”)</td><td>The number of dimensions the method estimates</td><td>Accuracy: share of replicates with K̂₁ = K₁</td></tr>
+          <tr><th scope="row">First order item membership</th><td>Each item’s factor(s) with |population loading| ≥ .30; overlapping items have two</td><td>Largest absolute loading (the two largest for items that truly overlap)</td><td>ARI (ω): Omega index, equal to the adjusted Rand index without overlap</td></tr>
+          <tr><th scope="row">Number of second order dimensions, K₂</th><td>Second order factors generated: 1, 2, 4 or 6</td><td>The number of dimensions the method estimates</td><td>Accuracy: share of replicates with K̂₂ = K₂</td></tr>
+          <tr><th scope="row">Second order item membership</th><td>Each item’s second order factor(s), carried through its first order factor(s), |loading| ≥ .30</td><td>Each item’s largest second order loading, carried through its first order assignment</td><td>ARI (ω): Omega index; undefined when K₂ = 1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="note">
+      <li>Population error perturbs the correlation matrix, not the target: error conditions are scored against the same generating structure.</li>
+      <li>Accuracy scores the number each method estimates, before items are assigned (<code>lower_estimated</code> and <code>higher_estimated</code>). An estimated dimension may end up with no items, so this can differ from the number of dimensions in the assignments that ARI compares.</li>
+      <li>Second order accuracy counts every replicate of a method that estimates that level, including those with no usable second order result. Second order ARI leaves out replicates that have no second order memberships.</li>
+    </ul>
     <div id="s04-body"></div>
   </section>
 
@@ -281,7 +314,7 @@ pipe.append(
   pcard('#s02','SCRIPT 02','Data generation', fInt(D.s02.done), 'of '+D.s02.total+' conditions', ft02? f02/ft02 : 0, st02,
     D.s02.done>=D.s02.total ? 'All data files written' : (f02 ? fInt(f02)+' of '+fInt(ft02)+' data files'+(e02?' · rough time left: '+e02:'') : 'Starts after 01 finishes')),
   pcard('#s03','SCRIPT 03','Simulation', fInt(D.s03.done), 'of '+fInt(D.s03.total)+' runs', D.s03.done/D.s03.total, st03,
-    D.s03.done ? (e03 ? 'Whole run, rough time left: '+((D.s03.eta_lower_bound && D.s03.eta_upper_hours>D.s03.eta_hours*1.02)? e03+' to '+dur(D.s03.eta_upper_hours) : e03) : 'Last file '+ago(D.s03.last_write)) : 'One run = one condition at one N'),
+    D.s03.done ? (e03 ? 'Whole run, rough time left: '+e03 : 'Last file '+ago(D.s03.last_write)) : 'One run = one condition at one N'),
   pcard('#s04','RESULTS','Tables 1–3 and Figures 3–6', R.available ? fInt(R.files_used) : '0', 'of '+fInt(D.s03.total)+' runs included', R.available ? R.files_used/D.s03.total : 0, st04,
     R.available ? 'N so far: '+[].concat(R.N_seen||[]).map(fInt).join(', ') : 'Fills in when 03 writes results')
 );
@@ -348,18 +381,22 @@ $('#s03-lede').textContent = `Runs every method on all ${D.design.n_replicates} 
   const parts = [];
   const cp = dur(s.current_pass_hours);
   if(cp && s.current_N) parts.push('Current pass (N = '+fInt(s.current_N)+'): about '+cp+' left.');
-  const tot = dur(s.eta_hours), hi = s.eta_upper_hours;
-  const left = s.total - s.done;
-  if(tot && s.eta_lower_bound && hi!=null && hi > s.eta_hours*1.02){
-    parts.push(`Whole run (${fInt(left)} runs left, all sample sizes): roughly ${tot} to ${dur(hi)}, finishing about ${fmtT(new Date(SNAP.getTime()+s.eta_hours*3600e3))} to ${fmtT(new Date(SNAP.getTime()+hi*3600e3))}. The low end assumes larger samples take no longer than the ones run so far; the high end assumes run time grows in proportion to N. The range narrows into one estimate once a second sample size has finished.`);
-  } else if(tot){
+  const tot = dur(s.eta_hours), left = s.total - s.done;
+  if(tot){
     parts.push(`Whole run (${fInt(left)} runs left, all sample sizes): about ${tot}, finishing about ${fmtT(new Date(SNAP.getTime()+s.eta_hours*3600e3))}.`);
+    const stop = (s.pauses ? ' The stop after condition 10 is counted as an average run, not as run time.' : '')
+      + (s.post_n ? ` Timings use only the ${fInt(s.post_n)} run${s.post_n===1?'':'s'} finished since PRISM and Lower Order Louvain were switched to the faster C versions (after condition 220 at N = 500, which counts as old).` : '');
+    if(s.method==='prior'){
+      parts.push(`Based on the previous full run: each remaining condition starts from its old time at the same sample size, scaled by how much more the ${fInt(s.matched)} matching finished runs have cost this time (${s.other_ratio}× outside parallel analysis, ${s.pa_ratio_lo}× to ${s.pa_ratio_hi}× inside it, rising with condition size).` + stop);
+    } else {
+      parts.push(`Each remaining run is given the average time of the most similar finished conditions, at any sample size. ${fInt(s.left_same)} of the runs left have a finished condition of the same size to go on; the other ${fInt(s.left_near)} borrow the nearest size.` + stop);
+    }
   }
   host.textContent = parts.join(' ');
 })();
 
 // ---- timelines -----------------------------------------------------------
-function timeline(host, items, total, etaH, noteEl, unit, etaHi){
+function timeline(host, items, total, etaH, noteEl, unit){
   host.innerHTML = '';
   if(items.length < 2){ host.append(el('p', {class:'note', text:'The line appears once at least two files have been written.'})); return; }
   const W = 900, H = 230, ml = 44, mr = 16, mt = 12, mb = 28;
@@ -373,8 +410,7 @@ function timeline(host, items, total, etaH, noteEl, unit, etaHi){
   // a finished script ends the axis at its last file; otherwise run to the snapshot time
   const t0 = ts[0], t1 = complete ? ts[ts.length-1] : Math.max(ts[ts.length-1], SNAP.getTime());
   const proj = (!complete && etaH!=null && !isNaN(etaH) && etaH>0) ? SNAP.getTime() + etaH*3600e3 : null;
-  const projHi = (proj && etaHi!=null && !isNaN(etaHi) && etaHi > etaH*1.02) ? SNAP.getTime() + etaHi*3600e3 : null;
-  const tEnd = projHi || proj || t1;
+  const tEnd = proj || t1;
   const X = t => ml + (t - t0) / (tEnd - t0 || 1) * (W - ml - mr);
   const Y = v => mt + (1 - v/total) * (H - mt - mb);
   const s = sv('svg', {class:'chart', viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':'Cumulative '+unit+' completed over time'});
@@ -391,10 +427,6 @@ function timeline(host, items, total, etaH, noteEl, unit, etaHi){
   let d = `M${X(ts[0])},${Y(0)}`;
   ts.forEach((t,i)=>{ d += `L${X(t)},${Y(i)}L${X(t)},${Y(i+1)}`; });
   s.append(sv('path', {d, fill:'none', stroke:'var(--ink)', 'stroke-width':2, 'stroke-linejoin':'round'}));
-  if(projHi){
-    s.append(sv('path', {d:`M${X(ts[ts.length-1])},${Y(ts.length)}L${X(projHi)},${Y(total)}`, fill:'none', stroke:'var(--ink-3)', 'stroke-width':1.5, 'stroke-dasharray':'2 4', opacity:.7}));
-    s.append(sv('circle', {cx:X(projHi), cy:Y(total), r:3.5, fill:'var(--card)', stroke:'var(--ink-3)', 'stroke-width':1.5}));
-  }
   if(proj){
     s.append(sv('path', {d:`M${X(ts[ts.length-1])},${Y(ts.length)}L${X(proj)},${Y(total)}`, fill:'none', stroke:'var(--ink-3)', 'stroke-width':2, 'stroke-dasharray':'5 4'}));
     s.append(sv('circle', {cx:X(proj), cy:Y(total), r:4.5, fill:'var(--card)', stroke:'var(--ink-3)', 'stroke-width':2}));
@@ -410,15 +442,14 @@ function timeline(host, items, total, etaH, noteEl, unit, etaHi){
   host.append(s);
   if(noteEl){
     noteEl.textContent = proj
-      ? (projHi ? `Dashed lines: the earliest projection (${fmtT(new Date(proj))}, larger samples cost no more than those run so far) and the latest (${fmtT(new Date(projHi))}, run time grows in proportion to N). The real finish will most likely fall between them.`
-        : `Dashed line: rough projection to ${fmtT(new Date(proj))}, from the recent pace${unit==='conditions'?' scaled by condition size (larger conditions come later)':''}. Treat it as a ballpark.`)
+      ? `Dashed line: rough projection to ${fmtT(new Date(proj))}, ${unit==='runs'?(D.s03.method==='prior'?'from the previous run\'s timings scaled to this one':'from the average time of similar finished conditions'):'from the recent pace scaled by condition size (larger conditions come later)'}. Treat it as a ballpark.`
       : (late.length ? `Condition${late.length>1?'s':''} ${late.map(x=>x.id).join(', ')} ${late.length>1?'were':'was'} written again later (${late.map(x=>fmtT(dt(x.t))).join(', ')}); ${late.length>1?'they are':'it is'} plotted at the finish of condition ${total}, ${fmtT(new Date(cap))}.` : '');
   }
 }
 timeline($('#s01-time'), D.s01.items, D.s01.total, D.s01.eta_hours, $('#s01-note'), 'conditions');
 timeline($('#s02-time'), D.s02.items.filter(x=>x.t), D.s02.total, D.s02.eta_hours, $('#s02-note'), 'conditions');
 if(D.s02.done < 2) $('#s02-timecard').style.display = 'none';
-timeline($('#s03-time'), D.s03.items, D.s03.total, D.s03.eta_hours, $('#s03-note'), 'runs', D.s03.eta_upper_hours);
+timeline($('#s03-time'), D.s03.items, D.s03.total, D.s03.eta_hours, $('#s03-note'), 'runs');
 if(D.s03.done < 2) $('#s03-time').closest('.card').style.display = 'none';
 
 // ---- results -------------------------------------------------------------
@@ -473,7 +504,12 @@ if(!R.available){
   if(present.has('ekc')){ const i = METHODS.findIndex(m=>m.k==='map'); METHODS.splice(i<0?METHODS.length:i+1, 0, {k:'ekc', name:'EKC', short:'EKC', col:'var(--ink-3)', shape:'circle'}); }
   FOCAL = ['prism','lower_louvain',selPAF,selPCA].filter(Boolean);
 
-  // ---- generic table: methods x (overlap x error x accuracy/ARI) ------------
+  // heat cells: hue = the method's colour in the figures (grey for the rest); strength = value
+  // on a 0 to 1 scale, capped so the text stays readable
+  const heatFill = (col, v) => ` style="background-color:color-mix(in srgb, ${col||'var(--ink-3)'} ${(6+64*Math.max(0, Math.min(1, v))).toFixed(1)}%, transparent)"`;
+  const heatShow = (k, v) => k==='acc' ? Math.round(v*100) : v.toFixed(2).replace(/^(-?)0\./, '$1.');
+
+  // ---- generic heat table: methods x (overlap x error x accuracy/ARI) -------
   function metricTable(host, list, pre, skew){
     const rows = R.table1;
     const get = (id, ov, er, key) => {
@@ -486,20 +522,24 @@ if(!R.available){
     const cols = [];
     [false,true].forEach(ov=>[false,true].forEach(er=>['acc','ari'].forEach(k=>cols.push({ov,er,k}))));
     const best = cols.map(c=>Math.max(...list.map(m=>{const g=get(m.id,c.ov,c.er,c.k); return g?g.m:-Infinity;})));
-    let h = '<table class="t1"><thead><tr class="top"><th class="l" rowspan="3" style="vertical-align:bottom">Method</th>';
+    let h = '<table class="t1 heat"><thead><tr class="top"><th class="l" rowspan="3" style="vertical-align:bottom">Method</th>';
     h += '<th colspan="4">Overlap absent</th><th colspan="4" class="gsep">Overlap present</th></tr><tr class="top">';
     [0,1].forEach(()=>{ h += '<th colspan="2">Error absent</th><th colspan="2" class="gsep">Error present</th>'; });
     h += '</tr><tr>';
-    cols.forEach((c,i)=>{ h += `<th class="${i%4===0?'gsep':''}">${c.k==='acc'?'Accuracy':'ARI'}</th>`; });
+    cols.forEach((c,i)=>{ h += `<th class="${i%4===0?'gsep':''}">${c.k==='acc'?'Accuracy %':'ARI'}</th>`; });
     h += '</tr></thead><tbody>';
+    // ungrouped tables: best mean accuracy first, methods without this level last
+    const meanAcc = m => { const v = cols.filter(c=>c.k==='acc').map(c=>get(m.id,c.ov,c.er,c.k)).filter(Boolean); return v.length ? v.reduce((a,g)=>a+g.m,0)/v.length : -1; };
+    if(!list.some(m=>m.grp)) list = [...list].sort((a,b)=>meanAcc(b)-meanAcc(a));
     list.forEach((m,ri)=>{
       const newGrp = ri>0 && m.grp && list[ri-1].grp!==m.grp;
-      h += `<tr${newGrp?' class="grpstart"':''}><td class="l"><span class="dot" style="background:${m.col}"></span>${m.name}${m.badge?` <span class="badge">${m.badge}</span>`:''}</td>`;
+      h += `<tr class="${newGrp?'grpstart':''}${m.id==='prism'?' me':''}"><td class="l">${m.name}${m.badge?` <span class="badge">${m.badge}</span>`:''}</td>`;
       cols.forEach((c,i)=>{
         const g = get(m.id,c.ov,c.er,c.k);
         const isBest = g && Math.abs(g.m-best[i])<5e-6;
         const tipTxt = g ? `${m.name}\n${c.k==='acc'?'Accuracy':'ARI'}: ${f3(g.m)}${g.se!=null?' ± '+g.se.toFixed(4):''}\n${fInt(g.n)} replicates` : '';
-        h += `<td class="${isBest?'best':''} ${i%4===0?'gsep':''}" ${g?`data-tip="${tipTxt}"`:''}>${g?f3(g.m):'—'}</td>`;
+        const fill = g ? heatFill(m.col, g.m) : '';
+        h += `<td class="v ${isBest?'best':''} ${i%4===0?'gsep':''}"${fill} ${g?`data-tip="${tipTxt}"`:''}>${g?heatShow(c.k, g.m):'—'}</td>`;
       });
       h += '</tr>';
     });
@@ -532,7 +572,7 @@ if(!R.available){
 
   // Table 2 (overall)
   body.append(el('h3', {text:'Table 2 · Overall first order recovery by overlap and population error'}));
-  body.append(el('p', {class:'note', text:'Accuracy is the share of replicates where the method found the exact number of first order factors. ARI is the adjusted Rand index of the item assignments (Omega index when dimensions overlap). Bold = best method in each column. '
+  body.append(el('p', {class:'note', text:'Accuracy is the share of replicates where the method estimated the exact number of first order factors. ARI is the adjusted Rand index of the item assignments (Omega index when dimensions overlap). Stronger colour is higher, and each hue matches the method’s colour in the figures (grey for the other methods). Accuracy is a percent. Bold = best method in each column. '
     + (selPCA||selPAF ? 'The parallel analysis rows are the best-performing variant of each family (mean of first and second order accuracy over all finished runs): ' + [selPAF&&'PAF = '+paName(selPAF), selPCA&&'PCA = '+paName(selPCA)].filter(Boolean).join('; ') + '. All variants are in Table 1.' : '')}));
   let skew1 = 'all';
   const tw = el('div', {class:'tablewrap card', style:'margin-top:10px;padding:8px'});
@@ -541,11 +581,108 @@ if(!R.available){
 
   // Table 3 (overall, second order)
   body.append(el('h3', {text:'Table 3 · Overall second order recovery by overlap and population error'}));
-  body.append(el('p', {class:'note', text:'Same layout as Table 2 for the higher-order level: accuracy is the share of replicates where the method found the exact number of higher-order factors, and ARI compares the higher-order assignments of the first-order factors. With a single higher-order factor there is no second-order partition to compare, so those conditions count toward accuracy only and the ARI columns average over conditions with two or more higher-order factors. Methods that do not estimate a second order level show a dash. The parallel analysis rows use the same variants as Table 2, so their score type is the one shown in the tag; the other score types are in Table 1.'}));
+  body.append(el('p', {class:'note', text:'Same layout as Table 2 for the higher-order level: accuracy is the share of replicates where the method estimated the exact number of higher-order factors, and ARI compares the higher-order assignments of the items. With a single higher-order factor there is no second-order partition to compare, so those conditions count toward accuracy only and the ARI columns average over conditions with two or more higher-order factors. Methods that do not estimate a second order level show a dash. The parallel analysis rows use the same variants as Table 2, so their score type is the one shown in the tag; the other score types are in Table 1.'}));
   let skew3 = 'all';
   const tw3 = el('div', {class:'tablewrap card', style:'margin-top:10px;padding:8px'});
   const draw3 = () => metricTable(tw3, METHODS.map(m=>({id:m.k, name:m.name, col:m.col, badge: m.sel ? m.sel.replace(' scores','') : null})), 'h', skew3);
   body.append(segment(SKEWS, skew3, k=>{ skew3=k; draw3(); }), tw3); draw3();
+
+  // ---- heatmap: each level of each design factor x method -------------------
+  const LEVELS = [
+    ['N','Sample size',[['500','500'],['1000','1,000'],['2500','2,500'],['5000','5,000'],['10000','10,000']]],
+    ['SKEW','Skew',[['moderate','Moderate'],['extreme','Extreme']]],
+    ['LowV','Variables per first order factor',[['5','5'],['10','10']]],
+    ['LowF','First order factors per second order factor',[['3','3'],['5','5'],['7','Varied (3–8)']]],
+    ['LowL','First order loading size',[['0.5','.50'],['0.7','.70']]],
+    ['HighF','Number of second order factors',[['1','1'],['2','2'],['4','4'],['6','6']]],
+    ['HighL','Second order loading size',[['0.5','.50'],['0.7','.70']]],
+    ['HighC','Second order factor correlation',[['0.1','.10'],['0.3','.30'],['0.5','.50']]],
+    ['Overlap','Overlapping items',[['FALSE','Absent'],['TRUE','Present']]],
+    ['Error','Population error',[['FALSE','Absent'],['TRUE','Present']]]
+  ];
+  body.append(el('h3', {text:'Heatmap · Recovery at every level of every design factor'}));
+  body.append(el('p', {class:'note', text:'Each cell averages everything finished at that level. Columns use the method colours from the figures (grey for the rest); stronger colour is higher and bold is the best method in the row. A dash means no finished runs at that level, or no value (ARI is undefined with a single second order factor). While the run is partial, different levels average over different mixes of the other factors, so compare methods within a row more than rows with each other.'}));
+  let ordH = 'l', metH = 'acc';
+  const twH = el('div', {class:'tablewrap card', style:'margin-top:10px;padding:8px'});
+  function levelHeat(){
+    const key = ordH+'_'+metH;
+    const look = {};
+    R.fig5.forEach(r=>{ if(r[key+'_n']>0) look[r.METHOD+'|'+r.factor+'|'+r.level] = r; });
+    // second order: only the methods that estimate that level
+    const list = METHODS.filter(m => ordH==='l' || R.fig5.some(r=>r.METHOD===m.k && r.h_acc_n>0));
+    let h = '<table class="t1 heat"><thead><tr><th class="l">Level</th>' +
+      list.map(m=>`<th><span class="dot" style="background:${m.col}"></span>${m.short}</th>`).join('') + '</tr></thead><tbody>';
+    LEVELS.forEach(([factor, label, levels])=>{
+      h += `<tr class="fac"><th class="l" colspan="${list.length+1}">${label}</th></tr>`;
+      levels.forEach(([lv, lvName])=>{
+        const got = list.map(m=>look[m.k+'|'+factor+'|'+lv]);
+        const best = Math.max(...got.filter(Boolean).map(r=>r[key+'_mean']));
+        h += `<tr><td class="l">${lvName}</td>`;
+        list.forEach((m,i)=>{
+          const r = got[i];
+          if(!r){ h += '<td class="v">—</td>'; return; }
+          const v = r[key+'_mean'];
+          const tipTxt = `${m.name}${m.sel?' — '+m.sel:''}\n${label}: ${lvName}\n${ordH==='l'?'First':'Second'} order ${metH==='acc'?'accuracy':'ARI'}: ${f3(v)} ± ${(+r[key+'_se']).toFixed(4)}\n${fInt(r[key+'_n'])} replicates`;
+          h += `<td class="v ${Math.abs(v-best)<5e-6?'best':''}"${heatFill(m.col, v)} data-tip="${tipTxt}">${heatShow(metH, v)}</td>`;
+        });
+        h += '</tr>';
+      });
+    });
+    twH.innerHTML = h + '</tbody></table>';
+  }
+  const ctlH = el('div', {style:'display:flex;flex-wrap:wrap;gap:8px'});
+  ctlH.append(segment([['l','First order'],['h','Second order']], ordH, k=>{ ordH=k; levelHeat(); }),
+              segment([['acc','Accuracy %'],['ari','ARI']], metH, k=>{ metH=k; levelHeat(); }));
+  body.append(ctlH, twH); levelHeat();
+
+  // How the wrong answers miss: stacked bars centred on the correct share
+  const ERR_BINS = [['under2','2+ too few','#2b6cb0',true], ['under1','1 too few','#7fb0e6',false], ['exact','correct','#b9b9b9',false],
+                    ['over1','1 too many','#f2a65a',false], ['over2','2+ too many','#d1521f',true]];
+  function errorCharts(){
+    const list = level => METHODS.map(m => {
+      const r = R.errors.find(x => x.METHOD===m.k && x.level===level);
+      if(!r || !r.total) return null;
+      const p = Object.fromEntries(ERR_BINS.map(b => [b[0], 100*r[b[0]]/r.total]));
+      return {m, p, bias: r.bias/r.total, n: r.total};
+    }).filter(Boolean).sort((a,b) => b.p.exact - a.p.exact);
+    const panels = [['first','First order'], ['second','Second order']].map(([k,l]) => [k, l, list(k)]).filter(x => x[2].length);
+    // one scale for both levels so bar lengths can be compared
+    const ext = Math.max(...panels.flatMap(x => x[2]).map(r => Math.max(r.p.under2+r.p.under1+r.p.exact/2, r.p.over1+r.p.over2+r.p.exact/2)));
+    panels.forEach(([level, label, rows]) => {
+      const W = 900, ml = 130, mr = 64, rh = 34, mt = 24, H = mt + rows.length*rh + 4;
+      const x = v => ml + (v+ext)/(2*ext)*(W-ml-mr);
+      const svg = sv('svg', {class:'chart err', viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label': label+': share of replicates with too few, the correct number, or too many dimensions, by method'});
+      svg.append(sv('text', {x:x(-ext), y:13, text:'← too few'}), sv('text', {x:x(ext), y:13, 'text-anchor':'end', text:'too many →'}),
+                 sv('text', {x:W, y:13, 'text-anchor':'end', text:'bias'}));
+      const signed = v => (v>=0 ? '+' : '−') + Math.abs(v).toFixed(2);
+      rows.forEach((r,i) => {
+        const y = mt + i*rh, h = rh-9, me = r.m.k==='prism';
+        const tipTxt = `${r.m.name}${r.m.sel?' — '+r.m.sel:''} · ${label.toLowerCase()}\n` + ERR_BINS.map(b => `${b[1]}: ${r.p[b[0]].toFixed(1)}%`).join('\n') + `\nbias: ${signed(r.bias)}\n${fInt(r.n)} replicates`;
+        const g = sv('g', {'data-tip': tipTxt});
+        g.append(sv('rect', {x:0, y:y-4, width:W, height:rh, fill:'transparent'}));
+        g.append(sv('text', {x:ml-10, y:y+h/2+5, 'text-anchor':'end', class: me?'strong':'', style: me?'font-weight:700':'', text:r.m.short}));
+        const q = r.p, starts = [-(q.under2+q.under1+q.exact/2), -(q.under1+q.exact/2), -q.exact/2, q.exact/2, q.exact/2+q.over1];
+        ERR_BINS.forEach(([k,,col,dark], j) => {
+          if(q[k] <= 0) return;
+          const x0 = x(starts[j]), w = x(starts[j]+q[k]) - x0;
+          g.append(sv('rect', {x:x0, y, width:Math.max(0, w-1.5), height:h, rx:2, fill:col}));
+          if(w > 26) g.append(sv('text', {x:x0+w/2-0.75, y:y+h/2+5, 'text-anchor':'middle', style:'fill:'+(dark?'#fff':'#111'), text:Math.round(q[k])}));
+        });
+        g.append(sv('text', {x:W, y:y+h/2+5, 'text-anchor':'end', class: me?'strong':'', style: me?'font-weight:700':'', text:signed(r.bias)}));
+        svg.append(g);
+      });
+      svg.append(sv('line', {x1:x(0), x2:x(0), y1:mt-6, y2:H, stroke:'var(--ink-3)', 'stroke-dasharray':'2 3', 'pointer-events':'none'}));
+      body.append(el('div', {class:'card errwrap', style:'margin-top:10px'}, [el('div', {style:'font-weight:600;margin-bottom:6px', text:label}), svg]));
+    });
+  }
+  if(R.errors && R.errors.length){
+    body.append(el('h3', {text:'How the wrong answers miss · first and second order'}));
+    body.append(el('p', {class:'note', text:'Percent of replicates by estimated minus true number of dimensions, pooled over everything finished. Bars are centred on the correct share; bias is the mean of estimated minus true. Methods without a second order level appear only in the first panel.'}));
+    const key = el('div', {class:'legend', style:'margin:0 0 4px'});
+    ERR_BINS.forEach(([,l,col]) => key.append(el('span', {}, [el('i', {class:'sw', style:`background:${col};border-color:${col}`}), document.createTextNode(l)])));
+    body.append(key);
+    errorCharts();
+  }
 
   // Figures 3 and 4
   function smallMultiples(order, title, sub){

@@ -11,6 +11,15 @@ library(ggplot2); library(ggpubr); library(tidyverse)
 # Load data
 load("./results.RData")
 
+# Score the number of dimensions each method estimated (`*_estimated`) rather
+# than the number with a variable assigned to it (`*_dimensions`, which
+# 03_simulation.R uses for these columns)
+stopifnot(all(c("lower_estimated", "higher_estimated") %in% names(results)))
+results$LOWER_CORRECT <- results$lower_estimated == results$LOWER_FACTORS
+results$LOWER_MBE <- results$lower_estimated - results$LOWER_FACTORS
+results$HIGHER_CORRECT <- results$higher_estimated == results$HighF
+results$HIGHER_MBE <- results$higher_estimated - results$HighF
+
 # Check max loading correct depth to search
 ## The search range is set by the lower order dimensions from the parallel
 ## analysis variants (PApca, PApaf-psych, PApaf-SMC), MAP, VSS1, and VSS2
@@ -87,8 +96,8 @@ full_results <- results %>%
     lower_ari_mcse = mcse(lower_ari),
     lower_mbe_mean = mean(LOWER_MBE, na.rm = TRUE),
     lower_mbe_mcse = mcse(LOWER_MBE),
-    lower_mae_mean = mean(abs(lower_dimensions - LOWER_FACTORS)),
-    lower_mae_mcse = mcse(abs(lower_dimensions - LOWER_FACTORS))
+    lower_mae_mean = mean(abs(LOWER_MBE)),
+    lower_mae_mcse = mcse(abs(LOWER_MBE))
   ) %>% as.data.frame() %>% print(digits = 3)
 
 # Range of Monte Carlo standard errors across the full design
@@ -103,7 +112,7 @@ design_mcse <- results %>%
     lower_correct_mcse = mcse(LOWER_CORRECT),
     lower_ari_mcse = mcse(lower_ari),
     lower_mbe_mcse = mcse(LOWER_MBE),
-    lower_mae_mcse = mcse(abs(lower_dimensions - LOWER_FACTORS)),
+    lower_mae_mcse = mcse(abs(LOWER_MBE)),
     .groups = "drop"
   ) %>% as.data.frame()
 
@@ -153,8 +162,8 @@ max_results <- results[max_range,] %>%
     lower_ari_mcse = mcse(lower_ari),
     lower_mbe_mean = mean(LOWER_MBE, na.rm = TRUE),
     lower_mbe_mcse = mcse(LOWER_MBE),
-    lower_mae_mean = mean(abs(lower_dimensions - LOWER_FACTORS)),
-    lower_mae_mcse = mcse(abs(lower_dimensions - LOWER_FACTORS))
+    lower_mae_mean = mean(abs(LOWER_MBE)),
+    lower_mae_mcse = mcse(abs(LOWER_MBE))
   ) %>% as.data.frame()
 
 # Compare differences (means only; differences in MCSEs are not meaningful)
