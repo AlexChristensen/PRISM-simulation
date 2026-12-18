@@ -34,3 +34,7 @@ compare(louvain, facets_numeric, method = "adjusted.rand")
 compare(lower_louvain, facets_numeric, method = "adjusted.rand")
 compare(prism, facets_numeric, method = "adjusted.rand")
 compare(apply(abs(methods$loadings$lower$map), 1, which.max), facets_numeric, method = "adjusted.rand")
+
+# > prism[prism == 4] <- 5
+# > prism[prism == 7] <- 6
+# > compare(prism, facets_numeric, method = "adjusted.rand")
